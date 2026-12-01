@@ -23,7 +23,9 @@ node_modules/
 coverage/
 
 # Editors and OS
-.vscode/
+# Personal VS Code settings; the shared run configurations are versioned
+.vscode/*
+!.vscode/launch.json
 .idea/
 *.iml
 Thumbs.db

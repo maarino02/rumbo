@@ -90,7 +90,8 @@ jobs:
           cache: true
       - run: flutter pub get
       # Signed with the debug key until a release key is set up for published builds.
-      - run: flutter build apk --release
+      # Builds use the hosted Supabase project (public URL and publishable key).
+      - run: flutter build apk --release --dart-define-from-file=config/production.json
       # `path` is not affected by `defaults.run.working-directory`, so it starts at the repository root.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -110,7 +111,7 @@ jobs:
           flutter-version-file: app/pubspec.yaml
           cache: true
       - run: flutter pub get
-      - run: flutter build web --release
+      - run: flutter build web --release --dart-define-from-file=config/production.json
 
   build-ios:
     name: Build iOS (no codesign)
@@ -124,4 +125,4 @@ jobs:
           cache: true
       - run: flutter pub get
       # Checks that the app compiles for iOS; signing is done by the tester with Xcode.
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign --dart-define-from-file=config/production.json

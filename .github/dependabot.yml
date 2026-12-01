@@ -1,6 +1,8 @@
-# Keeps the GitHub Actions used by the workflows up to date. The actions are pinned to a
-# commit SHA, so they never update on their own; Dependabot updates the SHA and the
-# version comment next to it.
+# Keeps the dependencies up to date.
+# - GitHub Actions: the actions are pinned to a commit SHA, so they never update on their
+#   own; Dependabot updates the SHA and the version comment next to it.
+# - Dart packages (pub): only the direct dependencies of app/pubspec.yaml. A version that
+#   needs a newer Flutter than the pinned one fails in CI and the pull request is closed.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -18,3 +20,21 @@ updates:
           - "*"
     commit-message:
       prefix: ci
+
+  - package-ecosystem: pub
+    directory: /app
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # Minor and patch updates should not break anything: one pull request for all of
+    # them. Major updates can break the code, so each one gets its own pull request.
+    groups:
+      pub-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: chore
+      # Adds the scope: "chore(deps): ..." or "chore(deps-dev): ...".
+      include: scope
