@@ -3,7 +3,8 @@
 Meetups with friends and live arrival tracking, with privacy by design. One Flutter
 codebase for Android, iOS and the web, backed by Supabase.
 
-> **Status:** in development. Currently in phase 0 (design). See the [roadmap](#roadmap).
+> **Status:** in development. Phase 0 (design) is complete; currently in phase 1
+> (skeleton). See the [roadmap](#roadmap).
 
 ## Overview
 
@@ -17,6 +18,19 @@ others see on the map where they are, how far away and when they are expected to
 Location sharing is limited by the database itself, not only by the app: it only works
 from one hour before the event until one hour after it ends, only members can see it,
 only the last position is stored and it is deleted automatically when the event is over.
+
+## Design
+
+- [Data model](docs/data-model.md): ER diagram, constraints, indexes, Row-Level Security
+  policies and real-time publication.
+- Architecture decision records:
+  - [ADR-0001](docs/adr/0001-supabase-backend-with-rls.md): Supabase as the only backend,
+    with Row-Level Security
+  - [ADR-0002](docs/adr/0002-location-privacy-by-design.md): Location privacy by design
+  - [ADR-0003](docs/adr/0003-realtime-with-postgres-changes.md): Real-time updates with
+    Postgres Changes
+  - [ADR-0004](docs/adr/0004-ios-without-paid-developer-account.md): iOS without a paid
+    Apple Developer account
 
 ## Planned features
 
@@ -51,7 +65,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 
 ## Roadmap
 
-- [ ] **Phase 0 - Design:** data model and architecture decisions
+- [x] **Phase 0 - Design:** data model and architecture decisions
 - [ ] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
 - [ ] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [ ] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
