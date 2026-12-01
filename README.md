@@ -18,6 +18,19 @@ Location sharing is limited by the database itself, not only by the app: it only
 from one hour before the event until one hour after it ends, only members can see it,
 only the last position is stored and it is deleted automatically when the event is over.
 
+## Design
+
+- [Data model](docs/data-model.md): ER diagram, constraints, indexes, Row-Level Security
+  policies and real-time publication.
+- Architecture decision records:
+  - [ADR-0001](docs/adr/0001-supabase-backend-with-rls.md): Supabase as the only backend,
+    with Row-Level Security
+  - [ADR-0002](docs/adr/0002-location-privacy-by-design.md): Location privacy by design
+  - [ADR-0003](docs/adr/0003-realtime-with-postgres-changes.md): Real-time updates with
+    Postgres Changes
+  - [ADR-0004](docs/adr/0004-ios-without-paid-developer-account.md): iOS without a paid
+    Apple Developer account
+
 ## Planned features
 
 - Accounts with email and password or a magic link, and a profile with name and photo
