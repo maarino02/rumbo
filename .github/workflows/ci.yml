@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  # Also run on main: keeps the README badge up to date, and caches created on
+  # main can be reused by every pull request.
+  push:
+    branches: [main]
+
+# Cancel the previous run of the same branch or pull request when a new commit arrives.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the jobs only need to read the code.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+# Actions are pinned to a full commit SHA (tags can be moved); the comment shows the version.
+jobs:
+  analyze:
+    name: Analyze and format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: flutter analyze
+
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - run: flutter test
+
+  # The build jobs run in parallel with the checks: the slow macOS job does not delay the
+  # feedback from analysis and tests, and Actions minutes are free for public repositories.
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Same major version as the JDK bundled with Android Studio on the development machine.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      # Signed with the debug key until a release key is set up for published builds.
+      - run: flutter build apk --release
+      # `path` is not affected by `defaults.run.working-directory`, so it starts at the repository root.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: app/build/app/outputs/flutter-apk/app-release.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+  build-web:
+    name: Build web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release
+
+  build-ios:
+    name: Build iOS (no codesign)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - run: flutter pub get
+      # Checks that the app compiles for iOS; signing is done by the tester with Xcode.
+      - run: flutter build ios --release --no-codesign
