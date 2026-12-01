@@ -1,10 +1,14 @@
 # Rumbo
 
+[![CI](https://github.com/maarino02/rumbo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/maarino02/rumbo/actions/workflows/ci.yml)
+[![Deploy web](https://github.com/maarino02/rumbo/actions/workflows/deploy-web.yml/badge.svg?branch=main)](https://maarino02.github.io/rumbo/)
+
 Meetups with friends and live arrival tracking, with privacy by design. One Flutter
 codebase for Android, iOS and the web, backed by Supabase.
 
-> **Status:** in development. Phase 0 (design) is complete; currently in phase 1
-> (skeleton). See the [roadmap](#roadmap).
+> **Status:** in development. Phases 0 (design) and 1 (skeleton and CI) are complete;
+> currently in phase 2 (accounts). See the [roadmap](#roadmap).
+> The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
 
@@ -66,7 +70,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 ## Roadmap
 
 - [x] **Phase 0 - Design:** data model and architecture decisions
-- [ ] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
+- [x] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
 - [ ] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [ ] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
 - [ ] **Phase 4 - Polls:** date and place polls with automatic closing
@@ -78,7 +82,47 @@ Android APK is available in the releases and the iOS build is verified in CI.
 
 ## Getting started
 
-Instructions to run the app on Android and in the browser will be added in phase 1.
+### Requirements
+
+- Flutter **3.50.1**. The exact version is pinned in `app/pubspec.yaml`, and
+  `flutter pub get` fails with a clear message if another version is installed.
+- For Android: Android Studio with the Android SDK and an emulator (or a device).
+- For the web: Google Chrome.
+- iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI; a guide to
+  install the app on an iPhone will be added in phase 7.
+
+### Run the app
+
+```sh
+git clone https://github.com/maarino02/rumbo.git
+cd rumbo/app
+flutter pub get
+flutter run -d chrome   # web
+flutter run             # Android emulator or connected device
+```
+
+### Checks
+
+The same checks run in CI on every pull request:
+
+```sh
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+```
+
+The code structure of the app is described in [app/README.md](app/README.md).
+
+## Continuous integration
+
+GitHub Actions runs on every pull request and on `main`:
+
+- **Analyze and format** and **Test** (Ubuntu)
+- **Build Android APK**, available as a download from the run for 7 days (Ubuntu)
+- **Build web** (Ubuntu) and **Build iOS** without code signing (macOS)
+
+All five checks are required to merge into `main`. Every push to `main` publishes the web
+version to GitHub Pages. Actions are pinned to commit SHAs and updated by Dependabot.
 
 ## License
 
