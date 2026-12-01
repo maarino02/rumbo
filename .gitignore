@@ -1,0 +1,31 @@
+# Rules shared by the whole repository.
+# Each tool keeps its own ignore file next to its code (app/.gitignore for Flutter).
+
+# Environment variables (secrets)
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/
+
+# Python (simulator)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+
+# Test coverage
+coverage/
+
+# Editors and OS
+.vscode/
+.idea/
+*.iml
+Thumbs.db
+desktop.ini
+.DS_Store

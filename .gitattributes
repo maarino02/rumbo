@@ -1,0 +1,21 @@
+# Normalize all text files to LF, also on Windows
+* text=auto eol=lf
+
+# Windows scripts need CRLF (for example android/gradlew.bat)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never convert them
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.mp4 binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
