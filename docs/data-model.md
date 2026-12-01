@@ -1,8 +1,9 @@
 # Data model
 
 This document describes the PostgreSQL data model of Rumbo: entities, relationships,
-integrity constraints, initial indexes, Row-Level Security policies and scheduled jobs.
-The database runs on Supabase, which also provides `auth.users`.
+integrity constraints, initial indexes, Row-Level Security policies, real-time
+publication and scheduled jobs. The database runs on Supabase, which also provides
+`auth.users`.
 
 ## Entity-relationship diagram
 
@@ -44,8 +45,9 @@ erDiagram
         timestamptz updated_at
     }
     EVENT_MEMBERS {
-        uuid event_id PK,FK
-        uuid user_id PK,FK
+        uuid id PK
+        uuid event_id FK "unique with user_id"
+        uuid user_id FK
         text role "organizer | attendee"
         text rsvp "going | not_going | maybe, NULL = no answer"
         timestamptz joined_at
@@ -69,13 +71,15 @@ erDiagram
         float8 place_lng "place polls"
     }
     POLL_VOTES {
-        uuid option_id PK,FK
-        uuid user_id PK,FK
+        uuid id PK
+        uuid option_id FK "unique with user_id"
+        uuid user_id FK
         timestamptz created_at
     }
     LIVE_LOCATIONS {
-        uuid event_id PK,FK
-        uuid user_id PK,FK
+        uuid id PK
+        uuid event_id FK "unique with user_id"
+        uuid user_id FK
         float8 lat
         float8 lng
         real accuracy_m
@@ -122,11 +126,13 @@ erDiagram
 | `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
 | `events` | `CHECK ((place_lat IS NULL) = (place_lng IS NULL))`, plus ranges −90..90 and −180..180 | Valid coordinates or none. |
 | `events` | `UNIQUE (invite_code)` | Each link points to one event. |
+| `event_members` | `UNIQUE (event_id, user_id)` | A user is a member of an event at most once. |
 | `event_members` | `CHECK (role IN ('organizer', 'attendee'))` and `CHECK (rsvp IN ('going', 'not_going', 'maybe'))` | Valid values even when writing outside the app. |
 | `polls` | `CHECK (kind IN ('date', 'place'))` | Valid poll kinds. |
 | `polls` | Unique partial index on `(event_id, kind) WHERE closed_at IS NULL` | One open poll of each kind per event. |
 | `poll_options` | `CHECK (ends_at > starts_at)` when both are set | Valid date options. |
-| `live_locations` | Primary key `(event_id, user_id)` | Only one position per member and event: history is impossible by design. |
+| `poll_votes` | `UNIQUE (option_id, user_id)` | One vote per member and option. |
+| `live_locations` | `UNIQUE (event_id, user_id)` | Only one position per member and event: history is impossible by design. Updates are upserts on this key. |
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0` | Valid positions. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
 | `push_tokens` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
@@ -142,7 +148,7 @@ for the queries the app and the policies run most often:
 
 | Index | Used by |
 |---|---|
-| `event_members (user_id)` | "My events" list and every membership check (the primary key starts with `event_id`). |
+| `event_members (user_id)` | "My events" list (the unique key starts with `event_id`, which already serves the membership check). |
 | `events (organizer_id)` | Events I organize. |
 | `events (ends_at)` | The job that deletes positions after the location window. |
 | `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
@@ -205,6 +211,19 @@ cannot be tricked with objects from another schema.
 - Members cannot promote themselves: the `authenticated` role only has
   `UPDATE (rsvp)` on `event_members`.
 
+## Real-time publication
+
+These tables are added to the `supabase_realtime` publication, as decided in
+[ADR-0003](adr/0003-realtime-with-postgres-changes.md): `live_locations`, `messages`,
+`event_members`, `poll_votes`, `polls` and `events`.
+
+Realtime checks the read policy before sending an insert or an update, but delete events
+cannot be checked and carry the primary key of the deleted row to any subscriber. That
+is why every published table has a random `uuid` primary key (or the `bigint` id of
+`messages`) and keeps its natural key, such as `(event_id, user_id)`, as a `UNIQUE`
+constraint: a delete event never reveals who belonged to, shared their location in or
+voted in which event.
+
 ## Functions and triggers
 
 | Name | Kind | What it does |
@@ -228,6 +247,7 @@ cannot be tricked with objects from another schema.
 |---|---|---|
 | `uuid` keys | `auth.users` already uses `uuid`; ids do not reveal how many events exist and cannot be guessed. | `bigint` identity: smaller and faster, but sequential. |
 | `bigint` identity for `messages` | Natural ordering and cheap pagination for chat. | `uuid` with ordering by `created_at`. |
+| Opaque `uuid` primary key plus a `UNIQUE` natural key on `event_members`, `poll_votes` and `live_locations` | Real-time delete events carry the primary key to every subscriber; an opaque key reveals nothing. | Composite primary key `(event_id, user_id)`: one column less, but it leaks membership through delete events. |
 | `text` + `CHECK` for states | Values can be added, renamed or removed with a normal migration. | Native `ENUM`: values cannot be removed or easily renamed. |
 | Attendance as a column of `event_members` | It is one-to-one with membership; a separate table only adds joins. | A separate `rsvps` table. |
 | `invite_code` stored in `events` | Enough for one link per event; the organizer can regenerate it to revoke the old link. | An `invitations` table with expiry and usage limits. |
