@@ -1,0 +1,23 @@
+{
+  // Run configurations for the Flutter app (Run and Debug panel, or F5).
+  // Each one compiles the settings of its environment into the app.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Rumbo (local)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "app",
+      "program": "lib/main.dart",
+      "toolArgs": ["--dart-define-from-file=config/local.json"]
+    },
+    {
+      "name": "Rumbo (production)",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "app",
+      "program": "lib/main.dart",
+      "toolArgs": ["--dart-define-from-file=config/production.json"]
+    }
+  ]
+}
