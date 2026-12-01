@@ -1,0 +1,20 @@
+# Keeps the GitHub Actions used by the workflows up to date. The actions are pinned to a
+# commit SHA, so they never update on their own; Dependabot updates the SHA and the
+# version comment next to it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # Wait a week before proposing a new release: compromised versions are usually
+    # detected and removed within days. Security updates are not delayed.
+    cooldown:
+      default-days: 7
+    # One pull request for all the actions instead of one per action.
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci
