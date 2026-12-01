@@ -3,7 +3,8 @@
 Meetups with friends and live arrival tracking, with privacy by design. One Flutter
 codebase for Android, iOS and the web, backed by Supabase.
 
-> **Status:** in development. Currently in phase 0 (design). See the [roadmap](#roadmap).
+> **Status:** in development. Phase 0 (design) is complete; currently in phase 1
+> (skeleton). See the [roadmap](#roadmap).
 
 ## Overview
 
@@ -64,7 +65,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 
 ## Roadmap
 
-- [ ] **Phase 0 - Design:** data model and architecture decisions
+- [x] **Phase 0 - Design:** data model and architecture decisions
 - [ ] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
 - [ ] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [ ] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
