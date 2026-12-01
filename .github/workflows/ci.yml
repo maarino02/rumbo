@@ -50,6 +50,26 @@ jobs:
       - run: flutter pub get
       - run: flutter test
 
+  database:
+    name: Database tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        # The supabase/ folder is at the repository root, not in app/.
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          # Same CLI version as the development machine; update both together.
+          version: 3.5.0
+      # Only PostgreSQL (with the migrations applied): the pgTAP tests do not need the
+      # other services, and starting them would add minutes of image downloads.
+      - run: supabase db start
+      - run: supabase db lint --fail-on warning
+      - run: supabase test db
+
   # The build jobs run in parallel with the checks: the slow macOS job does not delay the
   # feedback from analysis and tests, and Actions minutes are free for public repositories.
   build-android:

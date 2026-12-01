@@ -120,8 +120,10 @@ GitHub Actions runs on every pull request and on `main`:
 - **Analyze and format** and **Test** (Ubuntu)
 - **Build Android APK**, available as a download from the run for 7 days (Ubuntu)
 - **Build web** (Ubuntu) and **Build iOS** without code signing (macOS)
+- **Database tests**: applies the migrations to a local PostgreSQL, lints the schema and
+  runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
 
-All five checks are required to merge into `main`. Every push to `main` publishes the web
+All six checks are required to merge into `main`. Every push to `main` publishes the web
 version to GitHub Pages. Actions are pinned to commit SHAs and updated by Dependabot.
 
 ## License
