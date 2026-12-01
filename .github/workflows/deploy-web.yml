@@ -40,7 +40,8 @@ jobs:
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: flutter pub get
       # The base href must be absolute so the app loads its files from any URL depth.
-      - run: flutter build web --release --base-href "${BASE_PATH}/"
+      # The published web app uses the hosted Supabase project.
+      - run: flutter build web --release --base-href "${BASE_PATH}/" --dart-define-from-file=config/production.json
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}
       # GitHub Pages has no rewrite rules: unknown paths such as /rumbo/event/abc are
