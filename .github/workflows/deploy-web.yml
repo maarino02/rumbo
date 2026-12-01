@@ -1,0 +1,68 @@
+name: Deploy web
+
+on:
+  # Only main is published. Pull requests are already built by the CI workflow.
+  push:
+    branches: [main]
+  # Allows publishing again by hand from the Actions tab.
+  workflow_dispatch:
+
+# Never cancel a deployment halfway: queue the next one instead.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# Default for every job; each job asks only for what it needs on top of this.
+permissions:
+  contents: read
+
+# Actions are pinned to a full commit SHA (tags can be moved); the comment shows the version.
+jobs:
+  build:
+    name: Build web for GitHub Pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      # configure-pages reads the settings of the Pages site.
+      pages: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      # Provides the path the site is served from ("/rumbo" for a project site).
+      - id: pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - run: flutter pub get
+      # The base href must be absolute so the app loads its files from any URL depth.
+      - run: flutter build web --release --base-href "${BASE_PATH}/"
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}
+      # GitHub Pages has no rewrite rules: unknown paths such as /rumbo/event/abc are
+      # answered with 404.html. Serving the app there lets the router handle the URL.
+      - run: cp build/web/index.html build/web/404.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: app/build/web
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only this job can publish: it does not run any code from the repository.
+    permissions:
+      pages: write
+      # Short-lived OIDC token that proves to Pages that this run is allowed to deploy.
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
