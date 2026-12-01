@@ -120,7 +120,7 @@ erDiagram
 
 | Table | Constraint | Guarantees |
 |---|---|---|
-| `profiles` | `CHECK (char_length(display_name) BETWEEN 1 AND 50)` | A name is always shown. |
+| `profiles` | `CHECK (char_length(display_name) BETWEEN 1 AND 50 AND display_name !~ '^\s\|\s$')` | A name is always shown, with no whitespace at either end. |
 | `events` | `CHECK (char_length(title) BETWEEN 1 AND 100)` | Non-empty, bounded titles. |
 | `events` | `CHECK ((starts_at IS NULL) = (ends_at IS NULL))` | Both dates or none. |
 | `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
