@@ -1,11 +1,11 @@
 {
-    "name": "rumbo",
-    "short_name": "rumbo",
+    "name": "Rumbo",
+    "short_name": "Rumbo",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "Meetups with friends and live arrival tracking, with privacy by design.",
+    "description": "Quedadas con amigos y llegada en tiempo real, con privacidad por diseño.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
