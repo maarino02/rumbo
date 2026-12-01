@@ -2,7 +2,12 @@
 
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
-  display_name text not null check (char_length(display_name) between 1 and 50),
+  -- 1 to 50 characters with no whitespace at either end (\s also matches tabs, line breaks
+  -- and non-breaking spaces), so a name always has at least one visible character.
+  display_name text not null check (
+    char_length(display_name) between 1 and 50
+    and display_name !~ '^\s|\s$'
+  ),
   -- Path of the photo in Storage. Its bucket and constraints come with the avatars migration.
   avatar_path text,
   created_at timestamptz not null default now(),
@@ -41,8 +46,16 @@ declare
   new_display_name text;
 begin
   -- The metadata is sent by the client, so it is cleaned instead of trusted: a value that
-  -- breaks the CHECK constraint would make the whole sign-up fail.
-  new_display_name := left(btrim(coalesce(new.raw_user_meta_data ->> 'display_name', '')), 50);
+  -- breaks the CHECK constraint would make the whole sign-up fail. Whitespace is removed
+  -- with the same \s class the constraint uses, before and after cutting to 50 characters
+  -- (the cut can leave a space at the end).
+  new_display_name := regexp_replace(
+    left(
+      regexp_replace(coalesce(new.raw_user_meta_data ->> 'display_name', ''), '^\s+|\s+$', '', 'g'),
+      50
+    ),
+    '\s+$', ''
+  );
 
   -- Fallback when no name was sent (for example, a first sign-in with a magic link): the
   -- part of the email before the @. The user can change it from the profile screen.
