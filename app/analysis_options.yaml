@@ -1,8 +1,46 @@
+# Static analysis for the Rumbo app.
+#
+# Base: the rules recommended by the Dart and Flutter teams (flutter_lints).
+# On top of that: strict type checks and a short list of extra rules, each one
+# chosen for a concrete reason. Run with `flutter analyze`.
+
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  language:
+    # Never turn `dynamic` into another type without an explicit cast.
+    strict-casts: true
+    # Report declarations where the type cannot be inferred and would be `dynamic`.
+    strict-inference: true
+    # Require type arguments on generic types (`List<String>`, not `List`).
+    strict-raw-types: true
   exclude:
     - build/**
     - android/**
     - ios/**
     - web/**
+
+linter:
+  rules:
+    # Asynchronous code: errors in futures must not be lost.
+    - unawaited_futures
+    - avoid_void_async
+    - cancel_subscriptions
+
+    # Type safety, mainly for JSON coming from the backend.
+    - avoid_dynamic_calls
+    - only_throw_errors
+    - always_declare_return_types
+    - type_annotate_public_apis
+
+    # Immutability.
+    - prefer_final_locals
+    - prefer_final_in_for_each
+    - prefer_const_constructors
+    - prefer_const_literals_to_create_immutables
+
+    # Consistent style.
+    - always_use_package_imports
+    - directives_ordering
+    - prefer_single_quotes
+    - sort_pub_dependencies
