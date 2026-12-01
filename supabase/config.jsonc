@@ -25,7 +25,9 @@
     // `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
     // without explicit GRANTs, matching the cloud default. Set to `false` to require explicit GRANTs
     // instead. Left unset, a fresh project falls back to `true`.
-    // "auto_expose_new_tables": true,
+    // Disabled to match the hosted project, created without automatic API access: every
+    // migration grants the minimum privileges its tables need.
+    "auto_expose_new_tables": false,
 
     "tls": {
       // Enable HTTPS endpoints locally using a self-signed certificate.
