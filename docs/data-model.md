@@ -1,0 +1,236 @@
+# Data model
+
+This document describes the PostgreSQL data model of Rumbo: entities, relationships,
+integrity constraints, initial indexes, Row-Level Security policies and scheduled jobs.
+The database runs on Supabase, which also provides `auth.users`.
+
+## Entity-relationship diagram
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--|| PROFILES : "has"
+    PROFILES ||--o{ EVENTS : "organizes"
+    PROFILES ||--o{ EVENT_MEMBERS : "joins"
+    EVENTS ||--|{ EVENT_MEMBERS : "has"
+    EVENTS ||--o{ POLLS : "has"
+    POLLS ||--|{ POLL_OPTIONS : "offers"
+    POLL_OPTIONS ||--o{ POLL_VOTES : "receives"
+    PROFILES ||--o{ POLL_VOTES : "casts"
+    EVENTS ||--o{ LIVE_LOCATIONS : "tracks"
+    PROFILES ||--o{ LIVE_LOCATIONS : "shares"
+    EVENTS ||--o{ MESSAGES : "has"
+    PROFILES ||--o{ MESSAGES : "writes"
+    PROFILES ||--o{ PUSH_TOKENS : "registers"
+
+    PROFILES {
+        uuid id PK "= auth.users.id"
+        text display_name
+        text avatar_path "nullable, Storage path"
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    EVENTS {
+        uuid id PK
+        uuid organizer_id FK
+        text title
+        text description "nullable"
+        timestamptz starts_at "NULL while the date is voted"
+        timestamptz ends_at "NULL while the date is voted"
+        text place_name "nullable"
+        float8 place_lat "nullable"
+        float8 place_lng "nullable"
+        text invite_code UK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    EVENT_MEMBERS {
+        uuid event_id PK,FK
+        uuid user_id PK,FK
+        text role "organizer | attendee"
+        text rsvp "going | not_going | maybe, NULL = no answer"
+        timestamptz joined_at
+    }
+    POLLS {
+        uuid id PK
+        uuid event_id FK
+        text kind "date | place"
+        timestamptz closes_at
+        timestamptz closed_at "NULL while open"
+        uuid winning_option_id FK "nullable"
+        timestamptz created_at
+    }
+    POLL_OPTIONS {
+        uuid id PK
+        uuid poll_id FK
+        timestamptz starts_at "date polls"
+        timestamptz ends_at "date polls"
+        text place_name "place polls"
+        float8 place_lat "place polls"
+        float8 place_lng "place polls"
+    }
+    POLL_VOTES {
+        uuid option_id PK,FK
+        uuid user_id PK,FK
+        timestamptz created_at
+    }
+    LIVE_LOCATIONS {
+        uuid event_id PK,FK
+        uuid user_id PK,FK
+        float8 lat
+        float8 lng
+        real accuracy_m
+        int distance_m "nullable, from the route service"
+        int eta_s "nullable, from the route service"
+        timestamptz updated_at
+    }
+    MESSAGES {
+        bigint id PK
+        uuid event_id FK
+        uuid user_id FK
+        text body
+        timestamptz created_at
+    }
+    PUSH_TOKENS {
+        text token PK
+        uuid user_id FK
+        text platform "android | web"
+        timestamptz updated_at
+    }
+```
+
+## Entities
+
+| Entity | Purpose | Design notes |
+|---|---|---|
+| `profiles` | Public data of a user. | One row per `auth.users` row, created by a trigger on sign-up. Supabase owns `auth.users`; the app never writes to it directly. |
+| `events` | A meetup. | Date and place can be empty while a poll decides them. `invite_code` is a random token used in the invitation link. |
+| `event_members` | Who belongs to an event. | The central table: being a member is what grants access to everything else in the event. Holds the role and the attendance answer. |
+| `polls` | A date or place vote. | At most one open poll of each kind per event. |
+| `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. |
+| `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
+| `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. |
+| `messages` | Event chat. | Ordered by `id`. |
+| `push_tokens` | Devices that receive push notifications. | Android and web only (FCM). iOS uses local notifications. |
+
+## Integrity constraints
+
+| Table | Constraint | Guarantees |
+|---|---|---|
+| `profiles` | `CHECK (char_length(display_name) BETWEEN 1 AND 50)` | A name is always shown. |
+| `events` | `CHECK (char_length(title) BETWEEN 1 AND 100)` | Non-empty, bounded titles. |
+| `events` | `CHECK ((starts_at IS NULL) = (ends_at IS NULL))` | Both dates or none. |
+| `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
+| `events` | `CHECK ((place_lat IS NULL) = (place_lng IS NULL))`, plus ranges −90..90 and −180..180 | Valid coordinates or none. |
+| `events` | `UNIQUE (invite_code)` | Each link points to one event. |
+| `event_members` | `CHECK (role IN ('organizer', 'attendee'))` and `CHECK (rsvp IN ('going', 'not_going', 'maybe'))` | Valid values even when writing outside the app. |
+| `polls` | `CHECK (kind IN ('date', 'place'))` | Valid poll kinds. |
+| `polls` | Unique partial index on `(event_id, kind) WHERE closed_at IS NULL` | One open poll of each kind per event. |
+| `poll_options` | `CHECK (ends_at > starts_at)` when both are set | Valid date options. |
+| `live_locations` | Primary key `(event_id, user_id)` | Only one position per member and event: history is impossible by design. |
+| `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0` | Valid positions. |
+| `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
+| `push_tokens` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
+
+All foreign keys to `events` use `ON DELETE CASCADE`: deleting an event removes its
+members, polls, votes, positions and messages. Foreign keys to `profiles` cascade from
+`auth.users`, so deleting an account removes its data.
+
+## Initial indexes
+
+Primary keys and unique constraints already create their own indexes. These are added
+for the queries the app and the policies run most often:
+
+| Index | Used by |
+|---|---|
+| `event_members (user_id)` | "My events" list and every membership check (the primary key starts with `event_id`). |
+| `events (organizer_id)` | Events I organize. |
+| `events (ends_at)` | The job that deletes positions after the location window. |
+| `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
+| `poll_options (poll_id)` | Loading the options of a poll. |
+| `messages (event_id, id)` | Loading the latest messages of an event. |
+| `push_tokens (user_id)` | Sending a notification to a user. |
+
+## Row-Level Security
+
+Row-Level Security is enabled on every table: without a policy that allows it, nobody
+can read or write anything. Almost every policy comes down to two questions, answered by
+two helper functions:
+
+```sql
+-- Is the current user a member of the event?
+create function public.is_event_member(eid uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.event_members
+    where event_id = eid and user_id = (select auth.uid())
+  );
+$$;
+
+-- Is the location window of the event open right now (server clock)?
+create function public.location_window_open(eid uuid)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.events
+    where id = eid
+      and starts_at is not null
+      and now() between starts_at - interval '1 hour'
+                    and ends_at   + interval '1 hour'
+  );
+$$;
+```
+
+Both are `security definer` so that the policy on `event_members` can query
+`event_members` without infinite recursion, and use an empty `search_path` so that they
+cannot be tricked with objects from another schema.
+
+| Table | Read | Insert | Update | Delete |
+|---|---|---|---|---|
+| `profiles` | Myself, or someone I share an event with | Trigger on sign-up | Myself | Cascade from `auth.users` |
+| `events` | Members | Any user, with `organizer_id` = me | Organizer | Organizer |
+| `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Myself (leave) or the organizer (remove) |
+| `polls`, `poll_options` | Members | Organizer | Organizer, while open | Organizer |
+| `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
+| `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
+| `messages` | Members | Myself, as a member | — | Myself |
+| `push_tokens` | Myself | Myself | Myself | Myself |
+
+- Policies call `(select auth.uid())` instead of `auth.uid()` so that PostgreSQL
+  evaluates it once per query instead of once per row.
+- The time window uses `now()`, the server clock: changing the phone's clock does not
+  open it.
+- Members cannot promote themselves: the `authenticated` role only has
+  `UPDATE (rsvp)` on `event_members`.
+
+## Functions and triggers
+
+| Name | Kind | What it does |
+|---|---|---|
+| `handle_new_user()` | Trigger on `auth.users` insert | Creates the matching `profiles` row. |
+| `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer`. |
+| `event_preview(code)` | `security definer` function | Returns title, date and organizer name for an invitation code, so a non-member can see what they are invited to. |
+| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. |
+| `set_updated_at()` | Trigger | Keeps `updated_at` current. |
+
+## Scheduled jobs (pg_cron)
+
+| Schedule | Job |
+|---|---|
+| Every minute | Delete `live_locations` rows whose event window has ended. |
+| Every minute | Close expired polls: set `closed_at`, pick the winning option and copy the date or the place to the event. |
+
+## Design notes
+
+| Decision | Why | Alternative |
+|---|---|---|
+| `uuid` keys | `auth.users` already uses `uuid`; ids do not reveal how many events exist and cannot be guessed. | `bigint` identity: smaller and faster, but sequential. |
+| `bigint` identity for `messages` | Natural ordering and cheap pagination for chat. | `uuid` with ordering by `created_at`. |
+| `text` + `CHECK` for states | Values can be added, renamed or removed with a normal migration. | Native `ENUM`: values cannot be removed or easily renamed. |
+| Attendance as a column of `event_members` | It is one-to-one with membership; a separate table only adds joins. | A separate `rsvps` table. |
+| `invite_code` stored in `events` | Enough for one link per event; the organizer can regenerate it to revoke the old link. | An `invitations` table with expiry and usage limits. |
+| Coordinates as `float8` | No spatial queries in the database: distance and ETA come from the route service. | PostGIS `geography`, available on the free plan. |
+| `distance_m` and `eta_s` stored with the position | Computed once by the attendee who shares, read by everyone else. | Every member computes the ETA of every attendee. |
+| All timestamps as `timestamptz` | Stored in UTC, converted to local time only for display. | `timestamp` without time zone: ambiguous across time zones. |
