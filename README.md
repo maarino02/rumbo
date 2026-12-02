@@ -6,8 +6,9 @@
 Meetups with friends and live arrival tracking, with privacy by design. One Flutter
 codebase for Android, iOS and the web, backed by Supabase.
 
-> **Status:** in development. Phases 0 (design) and 1 (skeleton and CI) are complete;
-> currently in phase 2 (accounts). See the [roadmap](#roadmap).
+> **Status:** in development. Phases 0 (design), 1 (skeleton and CI) and 2 (accounts and
+> profile) are complete; next is phase 3 (events and invitations). See the
+> [roadmap](#roadmap).
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
@@ -71,7 +72,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 
 - [x] **Phase 0 - Design:** data model and architecture decisions
 - [x] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
-- [ ] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
+- [x] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [ ] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
 - [ ] **Phase 4 - Polls:** date and place polls with automatic closing
 - [ ] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
@@ -88,17 +89,40 @@ Android APK is available in the releases and the iOS build is verified in CI.
   `flutter pub get` fails with a clear message if another version is installed.
 - For Android: Android Studio with the Android SDK and an emulator (or a device).
 - For the web: Google Chrome.
+- For the backend: [Docker Desktop](https://www.docker.com/products/docker-desktop/) and
+  the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started),
+  which run the whole Supabase stack locally.
 - iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI; a guide to
   install the app on an iPhone will be added in phase 7.
+
+### Run the backend
+
+```sh
+git clone https://github.com/maarino02/rumbo.git
+cd rumbo
+supabase start          # Postgres, Auth, Storage and the rest, with the migrations applied
+```
+
+The local stack includes Supabase Studio at http://127.0.0.1:54323 and Mailpit at
+http://127.0.0.1:54324, which catches the confirmation and magic link emails.
 
 ### Run the app
 
 ```sh
-git clone https://github.com/maarino02/rumbo.git
-cd rumbo/app
+cd app
 flutter pub get
-flutter run -d chrome   # web
-flutter run             # Android emulator or connected device
+flutter run -d chrome --web-port=3000 --dart-define-from-file=config/local.json   # web
+flutter run --dart-define-from-file=config/local.json                            # Android
+```
+
+`config/local.json` points the app to the local stack, and `config/production.json` to
+the hosted project. Both only hold public values: the project URL and the publishable key.
+The web app must run on port 3000, the address the local stack allows in its sign-in links.
+On the Android emulator, forward the local ports first:
+
+```sh
+adb reverse tcp:54321 tcp:54321   # Supabase API
+adb reverse tcp:54324 tcp:54324   # Mailpit, to open the emails in the emulator
 ```
 
 ### Checks
@@ -109,6 +133,8 @@ The same checks run in CI on every pull request:
 dart format --output=none --set-exit-if-changed .
 flutter analyze
 flutter test
+supabase db lint        # from the repository root
+supabase test db        # pgTAP tests of the Row-Level Security policies
 ```
 
 The code structure of the app is described in [app/README.md](app/README.md).
@@ -123,7 +149,9 @@ GitHub Actions runs on every pull request and on `main`:
 - **Database tests**: applies the migrations to a local PostgreSQL, lints the schema and
   runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
 
-All six checks are required to merge into `main`. Every push to `main` publishes the web
+All checks except the iOS build are required to merge into `main`. The iOS build runs on
+macOS runners, which can take a long time to start: it still runs on every pull request
+and on `main`, and a failure there is fixed right away in a follow-up pull request. Every push to `main` publishes the web
 version to GitHub Pages. Actions are pinned to commit SHAs and updated by Dependabot.
 
 ## License

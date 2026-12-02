@@ -24,4 +24,11 @@ lib/
 - Dependencies point inwards: `presentation` uses `domain` and `data`, `data` uses
   `domain`, and `domain` depends on nothing else in the app.
 - Imports always use the package name (`package:rumbo/...`), never relative paths.
-- `test/` mirrors the structure of `lib/`.
+- `test/` mirrors the structure of `lib/`. Shared test doubles live in `test/helpers/`.
+
+## Configuration
+
+The app reads its backend address at build time from `config/local.json` or
+`config/production.json` (`--dart-define-from-file`). Only public values go there: the
+Supabase URL, the publishable key and the web address for sign-in links. Every other key
+stays on the server.
