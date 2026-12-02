@@ -6,6 +6,22 @@
 abstract final class AppRoutes {
   static const home = '/';
   static const profile = '/profile';
+  static const newEvent = '/events/new';
+
+  /// The detail of an event.
+  static String event(String id) => '/events/$id';
+
+  /// The form to edit an event.
+  static String editEvent(String id) => '/events/$id/edit';
+
+  /// Where invitation links lead, with the code in the `code` query
+  /// parameter. Shared links end in `/invite/`: the router ignores the
+  /// trailing slash.
+  static const invite = '/invite';
+
+  /// [invite] with its code.
+  static String inviteWithCode(String code) =>
+      Uri(path: invite, queryParameters: {'code': code}).toString();
   static const login = '/login';
   static const register = '/register';
   static const magicLink = '/magic-link';
@@ -18,6 +34,11 @@ abstract final class AppRoutes {
   /// Routes that can be opened without a session. Once signed in, the
   /// router leaves them for `from` or home.
   static const public = {login, register, magicLink, authCallback};
+
+  /// Routes for everyone, with or without a session: the router never
+  /// redirects them. An invitation opened in a browser without a session
+  /// must still offer to open the app, where the session is.
+  static const open = {invite};
 
   /// [path] with the `from` query parameter, when there is one: the location
   /// to go back to after signing in.

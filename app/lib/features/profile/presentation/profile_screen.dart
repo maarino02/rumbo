@@ -2,10 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_validators.dart';
-import 'package:rumbo/features/auth/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
@@ -25,8 +25,13 @@ class ProfileScreen extends ConsumerWidget {
       body: SafeArea(
         // `switch` on the AsyncValue: one branch per state, checked by the
         // compiler. Data that was already loaded wins over a later reload.
+        // `hasValue: true` instead of `value?`: a null profile (signed out)
+        // is data, not loading. The router leaves this screen right away.
         child: switch (profile) {
-          AsyncValue(:final value?) => _ProfileContent(profile: value),
+          AsyncValue(:final value, hasValue: true) =>
+            value == null
+                ? const SizedBox.shrink()
+                : _ProfileContent(profile: value),
           AsyncError() => _LoadError(
             onRetry: () => ref.invalidate(profileProvider),
           ),

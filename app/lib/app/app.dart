@@ -5,8 +5,8 @@ import 'package:rumbo/app/theme.dart';
 
 /// Root widget of the app.
 ///
-/// Configures app-wide settings (title and theme) and hands navigation over
-/// to the router.
+/// Configures app-wide settings (title, theme and language) and hands
+/// navigation over to the router.
 class RumboApp extends ConsumerWidget {
   const RumboApp({super.key});
 
@@ -19,6 +19,14 @@ class RumboApp extends ConsumerWidget {
       darkTheme: buildTheme(Brightness.dark),
       // Follow the light or dark mode of the device or browser.
       themeMode: ThemeMode.system,
+      // Always Spanish, like every text of the app, whatever the language of
+      // the device. The delegates (from material_ui, which replaces the ones
+      // of flutter_localizations) translate the texts built into Material,
+      // Cupertino and the widgets (dialog buttons, date pickers...) and load
+      // the Spanish date formats that intl's DateFormat uses.
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
     );
   }

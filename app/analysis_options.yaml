@@ -6,6 +6,12 @@
 
 include: package:flutter_lints/flutter.yaml
 
+# Analyzer plugins, downloaded by the analyzer itself (not a pubspec dependency).
+# riverpod_lint: without riverpod_generator, 6 of its rules apply, about
+# ProviderScope, notifier properties and AsyncValue patterns.
+plugins:
+  riverpod_lint: ^3.2.0
+
 analyzer:
   language:
     # Never turn `dynamic` into another type without an explicit cast.

@@ -18,6 +18,11 @@ abstract final class AppConfig {
     'AUTH_REDIRECT_URL_WEB',
   );
 
+  /// Where the web app is served, without a trailing slash. Links meant to
+  /// be shared (invitations) point here on every platform: a web link opens
+  /// anywhere, a `rumbo://` link does not.
+  static const webUrl = String.fromEnvironment('WEB_URL');
+
   /// The same for Android and iOS: the custom scheme registered in
   /// `AndroidManifest.xml` and `Info.plist`, equal in every environment.
   static const authRedirectUrlMobile = 'rumbo://app/auth-callback';
@@ -34,8 +39,12 @@ abstract final class AppConfig {
     String url = supabaseUrl,
     String publishableKey = supabasePublishableKey,
     String redirectUrlWeb = authRedirectUrlWeb,
+    String web = webUrl,
   }) {
-    if (url.isEmpty || publishableKey.isEmpty || redirectUrlWeb.isEmpty) {
+    if (url.isEmpty ||
+        publishableKey.isEmpty ||
+        redirectUrlWeb.isEmpty ||
+        web.isEmpty) {
       throw StateError(
         'Missing Supabase configuration. Run the app with '
         '--dart-define-from-file=config/local.json '
@@ -48,6 +57,16 @@ abstract final class AppConfig {
       throw StateError(
         'SUPABASE_PUBLISHABLE_KEY must be a publishable key '
         '(sb_publishable_...).',
+      );
+    }
+    // The invitation links are built on it: it must be an absolute http(s)
+    // URL without a trailing slash.
+    final parsed = Uri.tryParse(web);
+    if (parsed == null ||
+        !(parsed.isScheme('http') || parsed.isScheme('https')) ||
+        web.endsWith('/')) {
+      throw StateError(
+        'WEB_URL must be an http(s) URL without a trailing slash.',
       );
     }
   }

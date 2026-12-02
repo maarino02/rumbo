@@ -5,9 +5,13 @@ import 'package:rumbo/app/routes.dart';
 /// - Signed out, on a private route: to the sign-in screen, remembering the
 ///   original location in `from` (for example, an invitation link).
 /// - Signed in, on the sign-in or sign-up screen: back to `from`, or home.
+/// - On an open route: never redirected.
 ///
 /// A plain function, without Flutter or Supabase, so it can be unit tested.
 String? authRedirect({required bool signedIn, required Uri location}) {
+  if (AppRoutes.open.contains(_withoutTrailingSlash(location.path))) {
+    return null;
+  }
   final onPublicRoute = AppRoutes.public.contains(location.path);
 
   if (!signedIn) {
@@ -24,6 +28,12 @@ String? authRedirect({required bool signedIn, required Uri location}) {
   }
   return null;
 }
+
+/// `/invite/` is the same route as `/invite`.
+String _withoutTrailingSlash(String path) =>
+    path.length > 1 && path.endsWith('/')
+    ? path.substring(0, path.length - 1)
+    : path;
 
 /// Returns [from] only if it is a path inside the app.
 ///

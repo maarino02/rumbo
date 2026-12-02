@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
@@ -10,7 +11,6 @@ import 'package:rumbo/features/auth/presentation/widgets/auth_error_message.dart
 import 'package:rumbo/features/auth/presentation/widgets/auth_layout.dart';
 import 'package:rumbo/features/auth/presentation/widgets/check_email_view.dart';
 import 'package:rumbo/features/auth/presentation/widgets/password_field.dart';
-import 'package:rumbo/features/auth/presentation/widgets/submit_button.dart';
 
 /// Sign-up with name, email and password.
 ///
