@@ -205,7 +205,7 @@ cannot be tricked with objects from another schema.
 | `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
 | `messages` | Members | Myself, as a member | — | Myself |
 | `push_tokens` | Myself | Myself | Myself | Myself |
-| `storage.objects` (bucket `avatars`) | Myself (from phase 3, also someone I share an event with) | Myself, only `<my id>/avatar` | Same as insert | Myself |
+| `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
 - Policies call `(select auth.uid())` instead of `auth.uid()` so that PostgreSQL
   evaluates it once per query instead of once per row.
@@ -220,6 +220,9 @@ cannot be tricked with objects from another schema.
   the column privileges and come from their defaults (`auth.uid()` and
   `new_invite_code()`).
 - The organizer cannot leave their own event: they delete it instead.
+- The `avatars` read policy casts the folder of the object name to `uuid` inside a
+  `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
+  of `AND`/`OR`, and a failing cast would break every read of the bucket.
 - The invitation functions can only be called by signed-in users, and never reveal
   whether an event exists: guessing one of the 2^96 codes is not a practical attack.
 
@@ -243,6 +246,7 @@ voted in which event.
 | `handle_new_user()` | Trigger on `auth.users` insert | Creates the matching `profiles` row. |
 | `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer` and answer `going`. |
 | `is_event_member(eid)`, `is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
+| `shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
 | `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
 | `event_preview(code)` | `security definer` function | Returns title, dates, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
 | `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
