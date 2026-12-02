@@ -11,8 +11,9 @@ import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
-import 'package:rumbo/features/events/presentation/create_event_screen.dart';
+import 'package:rumbo/features/events/presentation/edit_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
+import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
@@ -56,12 +57,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           // routes are matched in order.
           GoRoute(
             path: AppRoutes.newEvent.substring(1),
-            builder: (context, state) => const CreateEventScreen(),
+            builder: (context, state) => const EventFormScreen(),
           ),
           GoRoute(
             path: 'events/:id',
             builder: (context, state) =>
                 EventDetailScreen(eventId: state.pathParameters['id']!),
+            // A sub-route of the event: "back" from the form goes to it.
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (context, state) =>
+                    EditEventScreen(eventId: state.pathParameters['id']!),
+              ),
+            ],
           ),
         ],
       ),

@@ -111,6 +111,76 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     throw EventFailure.notFound;
   }
 
+  /// The arguments of the last [update], as the screen sent them.
+  ({
+    String id,
+    String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  })?
+  updated;
+
+  @override
+  Future<Event> update(
+    String id, {
+    required String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  }) async {
+    updated = (
+      id: id,
+      title: title,
+      description: description,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      place: place,
+    );
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final index = events.indexWhere((e) => e.id == id);
+    if (index == -1) throw EventFailure.notFound;
+    final current = events[index];
+    return events[index] = Event(
+      id: id,
+      organizerId: current.organizerId,
+      title: title.trim(),
+      inviteCode: current.inviteCode,
+      description: description?.trim().isEmpty ?? true
+          ? null
+          : description!.trim(),
+      startsAt: startsAt,
+      endsAt: endsAt,
+      place: place,
+    );
+  }
+
+  @override
+  Future<void> deleteEvent(String id) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final before = events.length;
+    events.removeWhere((e) => e.id == id);
+    // Like the repository: deleting nothing is notFound.
+    if (events.length == before) throw EventFailure.notFound;
+    members.remove(id);
+  }
+
+  @override
+  Future<void> removeMember(String memberId) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    for (final list in members.values) {
+      final before = list.length;
+      list.removeWhere((m) => m.id == memberId);
+      if (list.length < before) return;
+    }
+    throw EventFailure.notFound;
+  }
+
   /// The arguments of the last [create], as the screen sent them.
   ({
     String title,

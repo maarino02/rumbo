@@ -32,11 +32,18 @@ String? _maxLength(String? value, int max) =>
     ? 'Usa como máximo $max caracteres'
     : null;
 
-/// The dates of a new event, already chosen by the user. Rules the database
-/// does not check (it does not know "now") or checks too late to explain.
-String? validateNewEventStart(DateTime? startsAt, DateTime now) {
+/// The start of an event, as chosen by the user. Rules the database does not
+/// check (it does not know "now") or checks too late to explain.
+///
+/// A start in the past is rejected only for a new event: an existing one can
+/// be in the past and still need a correction.
+String? validateEventStart(
+  DateTime? startsAt,
+  DateTime now, {
+  required bool isNew,
+}) {
   if (startsAt == null) return 'Elige cuándo empieza';
-  if (startsAt.isBefore(now)) return 'Esa fecha ya ha pasado';
+  if (isNew && startsAt.isBefore(now)) return 'Esa fecha ya ha pasado';
   return null;
 }
 

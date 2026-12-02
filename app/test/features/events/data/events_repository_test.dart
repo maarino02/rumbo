@@ -212,4 +212,65 @@ void main() {
       );
     });
   });
+
+  group('update', () {
+    test('sends every editable column of the event', () async {
+      serve((request) async => _json(request, _eventRow));
+
+      await repository.update(
+        _eventId,
+        title: ' Cena ',
+        description: 'Trae postre',
+      );
+
+      final request = requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.url.queryParameters['id'], 'eq.$_eventId');
+      expect(request.url.queryParameters['select'], _eventSelect);
+      // Also the columns that are now empty, so they are cleared.
+      expect(jsonDecode(request.body), {
+        'title': 'Cena',
+        'description': 'Trae postre',
+        'starts_at': null,
+        'ends_at': null,
+        'place_name': null,
+        'place_lat': null,
+        'place_lng': null,
+      });
+    });
+  });
+
+  group('deleteEvent and removeMember', () {
+    test('delete by id and ask for the deleted ids', () async {
+      serve(
+        (request) async => _json(request, [
+          {'id': 'x'},
+        ]),
+      );
+
+      await repository.deleteEvent(_eventId);
+      await repository.removeMember('member-2');
+
+      expect(requests[0].method, 'DELETE');
+      expect(requests[0].url.path, '/rest/v1/events');
+      expect(requests[0].url.queryParameters, {
+        'id': 'eq.$_eventId',
+        'select': 'id',
+      });
+      expect(requests[1].method, 'DELETE');
+      expect(requests[1].url.path, '/rest/v1/event_members');
+      expect(requests[1].url.queryParameters['id'], 'eq.member-2');
+    });
+
+    test('deleting nothing is notFound, not a success', () {
+      // What PostgREST answers when Row-Level Security hides the row.
+      serve((request) async => _json(request, <Object>[]));
+
+      expect(repository.deleteEvent(_eventId), throwsA(EventFailure.notFound));
+      expect(
+        repository.removeMember('member-2'),
+        throwsA(EventFailure.notFound),
+      );
+    });
+  });
 }

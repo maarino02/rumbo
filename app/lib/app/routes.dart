@@ -10,6 +10,9 @@ abstract final class AppRoutes {
 
   /// The detail of an event.
   static String event(String id) => '/events/$id';
+
+  /// The form to edit an event.
+  static String editEvent(String id) => '/events/$id/edit';
   static const login = '/login';
   static const register = '/register';
   static const magicLink = '/magic-link';

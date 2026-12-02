@@ -75,19 +75,77 @@ class EventsRepository {
   }) => _guard(() async {
     final row = await _client
         .from('events')
-        .insert({
-          'title': title.trim(),
-          'description': _nullIfBlank(description),
-          'starts_at': startsAt?.toUtc().toIso8601String(),
-          'ends_at': endsAt?.toUtc().toIso8601String(),
-          'place_name': _nullIfBlank(place?.name),
-          'place_lat': place?.latitude,
-          'place_lng': place?.longitude,
-        })
+        .insert(_editableColumns(title, description, startsAt, endsAt, place))
         .select(_eventColumns)
         .single();
     return Event.fromJson(row);
   });
+
+  /// Replaces every editable column of an event and returns it as saved.
+  /// Only its organizer can.
+  ///
+  /// All columns are sent, changed or not: simpler than working out what
+  /// changed, and only the organizer edits, so there is nobody to overwrite.
+  Future<Event> update(
+    String id, {
+    required String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  }) => _guard(() async {
+    final row = await _client
+        .from('events')
+        .update(_editableColumns(title, description, startsAt, endsAt, place))
+        .eq('id', id)
+        .select(_eventColumns)
+        .single();
+    return Event.fromJson(row);
+  });
+
+  /// Deletes an event, with its members. Only its organizer can.
+  Future<void> deleteEvent(String id) => _guard(() async {
+    final rows = await _client
+        .from('events')
+        .delete()
+        .eq('id', id)
+        .select('id');
+    _checkDeleted(rows);
+  });
+
+  /// Deletes a membership: the user's own (leaving the event) or, for the
+  /// organizer, an attendee's (removing them).
+  Future<void> removeMember(String memberId) => _guard(() async {
+    final rows = await _client
+        .from('event_members')
+        .delete()
+        .eq('id', memberId)
+        .select('id');
+    _checkDeleted(rows);
+  });
+
+  /// Row-Level Security does not reject a delete of a row the user may not
+  /// delete: it just deletes nothing. Asking for the deleted ids tells.
+  static void _checkDeleted(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) throw EventFailure.notFound;
+  }
+
+  /// The columns the user may write, in the form the database stores them.
+  static Map<String, Object?> _editableColumns(
+    String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  ) => {
+    'title': title.trim(),
+    'description': _nullIfBlank(description),
+    'starts_at': startsAt?.toUtc().toIso8601String(),
+    'ends_at': endsAt?.toUtc().toIso8601String(),
+    'place_name': _nullIfBlank(place?.name),
+    'place_lat': place?.latitude,
+    'place_lng': place?.longitude,
+  };
 
   /// Changes the answer of a member and returns the member as saved.
   ///
@@ -112,6 +170,9 @@ class EventsRepository {
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
       return await action();
+    } on EventFailure {
+      // Already translated (for example, a delete that deleted nothing).
+      rethrow;
     } on PostgrestException catch (error, stackTrace) {
       Error.throwWithStackTrace(_toFailure(error), stackTrace);
     } on FormatException catch (_, stackTrace) {

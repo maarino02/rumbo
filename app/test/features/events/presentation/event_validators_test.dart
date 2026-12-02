@@ -34,12 +34,29 @@ void main() {
     final now = DateTime(2027, 1, 15, 12);
 
     test('a new event needs a start in the future', () {
-      expect(validateNewEventStart(null, now), 'Elige cuándo empieza');
       expect(
-        validateNewEventStart(DateTime(2027, 1, 15, 11), now),
+        validateEventStart(null, now, isNew: true),
+        'Elige cuándo empieza',
+      );
+      expect(
+        validateEventStart(DateTime(2027, 1, 15, 11), now, isNew: true),
         'Esa fecha ya ha pasado',
       );
-      expect(validateNewEventStart(DateTime(2027, 1, 15, 13), now), isNull);
+      expect(
+        validateEventStart(DateTime(2027, 1, 15, 13), now, isNew: true),
+        isNull,
+      );
+    });
+
+    test('an existing event can keep a start in the past', () {
+      expect(
+        validateEventStart(null, now, isNew: false),
+        'Elige cuándo empieza',
+      );
+      expect(
+        validateEventStart(DateTime(2027, 1, 15, 11), now, isNew: false),
+        isNull,
+      );
     });
 
     test('an event ends after it starts', () {

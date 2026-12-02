@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
@@ -12,6 +14,7 @@ import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
+import 'package:rumbo/features/events/presentation/my_events_provider.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
 /// One event: its data, the user's answer and who is coming.
@@ -24,7 +27,10 @@ class EventDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final event = ref.watch(eventProvider(eventId));
     return Scaffold(
-      appBar: AppBar(title: Text(event.value?.title ?? '')),
+      appBar: AppBar(
+        title: Text(event.value?.title ?? ''),
+        actions: [if (event.value case final value?) _EventMenu(value)],
+      ),
       body: SafeArea(
         child: switch (event) {
           AsyncValue(:final value?) => RefreshIndicator(
@@ -45,6 +51,112 @@ class EventDetailScreen extends ConsumerWidget {
         },
       ),
     );
+  }
+}
+
+enum _EventAction { edit, delete, leave }
+
+/// The ⋮ menu of the event: edit and delete for the organizer, leave for an
+/// attendee.
+class _EventMenu extends ConsumerWidget {
+  const _EventMenu(this.event);
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final userId = ref.watch(currentUserProvider)?.id;
+    final isOrganizer = event.organizerId == userId;
+    // Leaving needs the id of the user's own row, so the menu of an
+    // attendee waits for the members.
+    final mine = ref
+        .watch(eventMembersProvider(event.id))
+        .value
+        ?.where((m) => m.userId == userId)
+        .firstOrNull;
+    if (!isOrganizer && mine == null) return const SizedBox.shrink();
+
+    return PopupMenuButton<_EventAction>(
+      tooltip: 'Más opciones',
+      onSelected: (action) => switch (action) {
+        _EventAction.edit => context.go(AppRoutes.editEvent(event.id)),
+        _EventAction.delete => _delete(context, ref),
+        _EventAction.leave => _leave(context, ref, mine!),
+      },
+      itemBuilder: (context) => [
+        if (isOrganizer) ...const [
+          PopupMenuItem(value: _EventAction.edit, child: Text('Editar')),
+          PopupMenuItem(
+            value: _EventAction.delete,
+            child: Text('Borrar quedada'),
+          ),
+        ] else
+          const PopupMenuItem(
+            value: _EventAction.leave,
+            child: Text('Abandonar quedada'),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Borrar la quedada?',
+      message: 'Se borrará para todos los miembros y no se puede deshacer.',
+      confirmLabel: 'Borrar',
+    );
+    if (!confirmed || !context.mounted) return;
+    await _leaveScreen(
+      context,
+      ref,
+      ref.read(eventsRepositoryProvider).deleteEvent(event.id),
+      done: 'Quedada borrada',
+    );
+  }
+
+  Future<void> _leave(
+    BuildContext context,
+    WidgetRef ref,
+    EventMember mine,
+  ) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Abandonar la quedada?',
+      message: 'Para volver necesitarás el enlace de invitación.',
+      confirmLabel: 'Abandonar',
+    );
+    if (!confirmed || !context.mounted) return;
+    await _leaveScreen(
+      context,
+      ref,
+      ref.read(eventsRepositoryProvider).removeMember(mine.id),
+      done: 'Has abandonado la quedada',
+    );
+  }
+
+  /// Waits for [action] and, if it worked, goes to the home screen with the
+  /// list fetched again. If it failed, the user stays here and sees why.
+  static Future<void> _leaveScreen(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> action, {
+    required String done,
+  }) async {
+    // Taken before the await: the app-wide messenger outlives this screen.
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await action;
+    } on EventFailure catch (failure) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(eventFailureMessage(failure))),
+      );
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: Text(done)));
+    if (!context.mounted) return;
+    ref.invalidate(myEventsProvider);
+    context.go(AppRoutes.home);
   }
 }
 
@@ -139,6 +251,12 @@ class _Members extends ConsumerWidget {
                 _answerText(member.rsvp),
               ].join(' · '),
             ),
+            // The organizer can remove attendees (never themselves).
+            trailing:
+                organizer?.userId == userId &&
+                    member.role == MemberRole.attendee
+                ? _RemoveMemberButton(eventId: eventId, member: member)
+                : null,
           ),
       ],
     );
@@ -221,6 +339,47 @@ class _MyAnswerState extends ConsumerState<_MyAnswer> {
         ],
       ),
     );
+  }
+}
+
+class _RemoveMemberButton extends ConsumerWidget {
+  const _RemoveMemberButton({required this.eventId, required this.member});
+
+  final String eventId;
+  final EventMember member;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // A real value: an item whose value is null counts as cancelling the
+    // menu, and onSelected would never be called.
+    return PopupMenuButton<bool>(
+      tooltip: 'Opciones de ${member.profile.displayName}',
+      onSelected: (_) => _remove(context, ref),
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: true, child: Text('Quitar de la quedada')),
+      ],
+    );
+  }
+
+  Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final name = member.profile.displayName;
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Quitar a $name?',
+      message:
+          'Dejará de ver la quedada. Podrá volver a unirse con el enlace de '
+          'invitación mientras no lo cambies.',
+      confirmLabel: 'Quitar',
+    );
+    if (!confirmed || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(eventMembersProvider(eventId).notifier).remove(member.id);
+    } on EventFailure catch (failure) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(eventFailureMessage(failure))),
+      );
+    }
   }
 }
 

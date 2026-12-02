@@ -10,21 +10,26 @@ import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/event_validators.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
 
 /// The default length of an event, as in the data model.
 const defaultEventLength = Duration(hours: 2);
 
-/// Form to create an event: title, description, place and dates.
-class CreateEventScreen extends ConsumerStatefulWidget {
-  const CreateEventScreen({super.key});
+/// Form to create an event or, given [event], to edit it: title,
+/// description, place and dates.
+class EventFormScreen extends ConsumerStatefulWidget {
+  const EventFormScreen({this.event, super.key});
+
+  /// The event to edit, or `null` to create a new one.
+  final Event? event;
 
   @override
-  ConsumerState<CreateEventScreen> createState() => _CreateEventScreenState();
+  ConsumerState<EventFormScreen> createState() => _EventFormScreenState();
 }
 
-class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
+class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _description = TextEditingController();
@@ -43,6 +48,23 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   EventFailure? _failure;
   var _autovalidate = AutovalidateMode.disabled;
 
+  bool get _isNew => widget.event == null;
+
+  @override
+  void initState() {
+    super.initState();
+    // initState runs once, before the first build: the place to fill the
+    // form with the event being edited.
+    if (widget.event case final event?) {
+      _title.text = event.title;
+      _description.text = event.description ?? '';
+      _placeName.text = event.place?.name ?? '';
+      _undated = event.startsAt == null;
+      _startsAt = event.startsAt?.toLocal();
+      _endsAt = event.endsAt?.toLocal();
+    }
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -55,7 +77,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     final now = DateTime.now();
     final picked = await _pickDateTime(
       initial: _startsAt ?? DateTime(now.year, now.month, now.day, 20),
-      firstDate: now,
+      // A new event starts today or later; an existing one may be corrected
+      // to any date, even a past one.
+      firstDate: _isNew ? now : DateTime(now.year - 5),
     );
     if (picked == null) return;
     setState(() {
@@ -108,7 +132,11 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
   /// Checks the dates and shows their errors. Returns whether they are valid.
   bool _validateDates() {
     if (_undated) return true;
-    final startError = validateNewEventStart(_startsAt, DateTime.now());
+    final startError = validateEventStart(
+      _startsAt,
+      DateTime.now(),
+      isNew: _isNew,
+    );
     final endError = _startsAt == null
         ? null
         : validateEventEnd(_startsAt!, _endsAt!);
@@ -131,17 +159,29 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     setState(() => _submitting = true);
     final placeName = _placeName.text.trim();
-    final Event event;
+    final place = placeName.isEmpty ? null : Place(name: placeName);
+    final startsAt = _undated ? null : _startsAt;
+    final endsAt = _undated ? null : _endsAt;
+    final repository = ref.read(eventsRepositoryProvider);
+    final Event saved;
     try {
-      event = await ref
-          .read(eventsRepositoryProvider)
-          .create(
-            title: _title.text,
-            description: _description.text,
-            startsAt: _undated ? null : _startsAt,
-            endsAt: _undated ? null : _endsAt,
-            place: placeName.isEmpty ? null : Place(name: placeName),
-          );
+      saved = switch (widget.event) {
+        null => await repository.create(
+          title: _title.text,
+          description: _description.text,
+          startsAt: startsAt,
+          endsAt: endsAt,
+          place: place,
+        ),
+        final event => await repository.update(
+          event.id,
+          title: _title.text,
+          description: _description.text,
+          startsAt: startsAt,
+          endsAt: endsAt,
+          place: place,
+        ),
+      };
     } on EventFailure catch (failure) {
       if (mounted) {
         setState(() {
@@ -152,22 +192,25 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
       return;
     }
     if (!mounted) return;
-    // The list on the home screen is fetched again with the new event.
-    ref.invalidate(myEventsProvider);
+    // The screens that show the event fetch it again with the changes.
+    ref
+      ..invalidate(myEventsProvider)
+      ..invalidate(eventProvider(saved.id));
     // The messenger belongs to the whole app, so the message stays visible
     // on the next screen.
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Quedada creada')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(_isNew ? 'Quedada creada' : 'Cambios guardados')),
+    );
     // go and not push: the form is replaced, so "back" from the event goes
     // to the home screen and not to the form again.
-    context.go(AppRoutes.event(event.id));
+    context.go(AppRoutes.event(saved.id));
   }
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: const Text('Nueva quedada')),
+      appBar: AppBar(title: Text(_isNew ? 'Nueva quedada' : 'Editar quedada')),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -247,7 +290,7 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
                       const SizedBox(height: 16),
                     ],
                     SubmitButton(
-                      label: 'Crear quedada',
+                      label: _isNew ? 'Crear quedada' : 'Guardar cambios',
                       submitting: _submitting,
                       onPressed: _submit,
                     ),

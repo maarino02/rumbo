@@ -77,6 +77,37 @@ void main() {
     });
   });
 
+  group('remove', () {
+    test('removes the member from the event and the list', () async {
+      final auth = FakeAuthRepository(user: testUser);
+      final events = FakeEventsRepository([testEvent()]);
+      events.members['event-1'] = [
+        testMember(),
+        testMember(id: 'member-2', profile: _luis, role: MemberRole.attendee),
+      ];
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(auth),
+          eventsRepositoryProvider.overrideWithValue(events),
+        ],
+      );
+      addTearDown(() {
+        container.dispose();
+        return auth.close();
+      });
+      container.listen(eventMembersProvider('event-1'), (_, _) {});
+      await container.read(eventMembersProvider('event-1').future);
+
+      await container
+          .read(eventMembersProvider('event-1').notifier)
+          .remove('member-2');
+
+      final members = container.read(eventMembersProvider('event-1')).value!;
+      expect([for (final m in members) m.id], ['member-1']);
+      expect(events.members['event-1']!.map((m) => m.id), ['member-1']);
+    });
+  });
+
   group('rsvpSummary', () {
     test('counts each answer, in singular and plural', () {
       expect(

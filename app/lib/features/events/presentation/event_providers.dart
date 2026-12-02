@@ -49,6 +49,17 @@ class EventMembersNotifier extends AsyncNotifier<List<EventMember>> {
         member.id == saved.id ? saved : member,
     ]);
   }
+
+  /// Removes an attendee from the event (only the organizer can) and from
+  /// the list. Throws an `EventFailure` if it cannot.
+  Future<void> remove(String memberId) async {
+    await ref.read(eventsRepositoryProvider).removeMember(memberId);
+    if (!ref.mounted) return;
+    state = AsyncData([
+      for (final member in state.requireValue)
+        if (member.id != memberId) member,
+    ]);
+  }
 }
 
 /// A short count of the answers, like `3 van · 1 quizá · 2 sin responder`.

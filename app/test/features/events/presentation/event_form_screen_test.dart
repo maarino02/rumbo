@@ -2,10 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/place.dart';
-import 'package:rumbo/features/events/presentation/create_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
@@ -68,7 +68,7 @@ void main() {
   testWidgets('the button on the home screen opens the form', (tester) async {
     await openForm(tester);
 
-    expect(find.byType(CreateEventScreen), findsOneWidget);
+    expect(find.byType(EventFormScreen), findsOneWidget);
   });
 
   testWidgets('creates an event and opens it', (tester) async {
@@ -90,7 +90,7 @@ void main() {
     expect(created.place, const Place(name: 'Casa de Ana'));
 
     expect(find.text('Quedada creada'), findsOneWidget);
-    expect(find.byType(CreateEventScreen), findsNothing);
+    expect(find.byType(EventFormScreen), findsNothing);
     expect(find.byType(EventDetailScreen), findsOneWidget);
     expect(currentLocation(tester).path, '/events/event-1');
 
@@ -155,6 +155,55 @@ void main() {
       find.text(eventFailureMessage(EventFailure.network)),
       findsOneWidget,
     );
-    expect(find.byType(CreateEventScreen), findsOneWidget);
+    expect(find.byType(EventFormScreen), findsOneWidget);
+  });
+
+  group('editing', () {
+    Future<void> openEdit(WidgetTester tester) => pumpAppAt(
+      tester,
+      auth,
+      events: events,
+      location: '/events/event-1/edit',
+    );
+
+    testWidgets('saves the changes and goes back to the event', (tester) async {
+      events.events = [testEvent()];
+      events.members['event-1'] = [testMember()];
+      await openEdit(tester);
+
+      expect(find.text('Editar quedada'), findsOneWidget);
+      await tester.enterText(_title, 'Cena de Navidad');
+      await _tap(tester, find.text('Guardar cambios'));
+
+      expect(events.updated!.id, 'event-1');
+      expect(events.updated!.title, 'Cena de Navidad');
+      // The dates are kept as they were.
+      expect(events.updated!.startsAt, testEvent().startsAt!.toLocal());
+      expect(events.updated!.endsAt, testEvent().endsAt!.toLocal());
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+      expect(find.text('Cambios guardados'), findsOneWidget);
+      expect(find.text('Cena de Navidad'), findsOneWidget);
+    });
+
+    testWidgets('an event in the past can still be corrected', (tester) async {
+      events.events = [testEvent(startsAt: DateTime.utc(2000))];
+      await openEdit(tester);
+
+      await _tap(tester, find.text('Guardar cambios'));
+
+      expect(find.text('Esa fecha ya ha pasado'), findsNothing);
+      expect(events.updated, isNotNull);
+    });
+
+    testWidgets('only the organizer gets the form', (tester) async {
+      events.events = [testEvent(organizerId: 'user-2')];
+      await openEdit(tester);
+
+      expect(find.byType(EventFormScreen), findsNothing);
+      expect(
+        find.text('Solo quien organiza la quedada puede editarla.'),
+        findsOneWidget,
+      );
+    });
   });
 }
