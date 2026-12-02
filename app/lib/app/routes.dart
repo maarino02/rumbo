@@ -7,6 +7,7 @@ abstract final class AppRoutes {
   static const home = '/';
   static const login = '/login';
   static const register = '/register';
+  static const magicLink = '/magic-link';
 
   /// Where links in Supabase emails bring the user back to, with a `code` to
   /// exchange for a session. Must match `AUTH_REDIRECT_URL_WEB` and
@@ -15,7 +16,7 @@ abstract final class AppRoutes {
 
   /// Routes that can be opened without a session. Once signed in, the
   /// router leaves them for `from` or home.
-  static const public = {login, register, authCallback};
+  static const public = {login, register, magicLink, authCallback};
 
   /// [path] with the `from` query parameter, when there is one: the location
   /// to go back to after signing in.

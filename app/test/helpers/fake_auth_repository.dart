@@ -33,8 +33,15 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   /// When set, sign-in and sign-up wait for it, to see the form submitting.
   Completer<void>? pending;
 
-  /// The arguments of the last sign-in or sign-up.
+  /// The name and the arguments of the last call that sends something;
+  /// `from` only when there is one.
+  String? lastMethod;
   Map<String, String>? lastCall;
+
+  void _record(String method, Map<String, String> arguments, String? from) {
+    lastMethod = method;
+    lastCall = {...arguments, 'from': ?from};
+  }
 
   @override
   AuthUser? get currentUser => _user;
@@ -50,7 +57,7 @@ class FakeAuthRepository extends Fake implements AuthRepository {
 
   @override
   Future<void> signIn({required String email, required String password}) async {
-    lastCall = {'email': email, 'password': password};
+    _record('signIn', {'email': email, 'password': password}, null);
     await pending?.future;
     if (failure case final failure?) throw failure;
     emit(testUser);
@@ -61,16 +68,30 @@ class FakeAuthRepository extends Fake implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
+    String? from,
   }) async {
-    lastCall = {
+    _record('signUp', {
       'email': email,
       'password': password,
       'displayName': displayName,
-    };
+    }, from);
     await pending?.future;
     if (failure case final failure?) throw failure;
     if (signUpResult == SignUpResult.signedIn) emit(testUser);
     return signUpResult;
+  }
+
+  @override
+  Future<void> resendConfirmation({required String email, String? from}) async {
+    _record('resendConfirmation', {'email': email}, from);
+    if (failure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> sendMagicLink({required String email, String? from}) async {
+    _record('sendMagicLink', {'email': email}, from);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
   }
 
   @override

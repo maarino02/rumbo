@@ -67,6 +67,24 @@ void main() {
     expect(find.byType(NotFoundScreen), findsOneWidget);
   });
 
+  testWidgets('goes to "from" after signing in with an email link', (
+    tester,
+  ) async {
+    auth = FakeAuthRepository();
+    await tester.pumpWidget(appWith(auth));
+    // As the link of the email opens the app: with the code and "from".
+    await goTo(
+      tester,
+      '/auth-callback?code=abc&from=%2Fno-existe',
+      settle: false,
+    );
+
+    auth.emit(testUser);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NotFoundScreen), findsOneWidget);
+  });
+
   testWidgets('leaves sign-in for home when already signed in', (tester) async {
     auth = FakeAuthRepository(user: testUser);
     await tester.pumpWidget(appWith(auth));

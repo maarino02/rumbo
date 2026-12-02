@@ -9,6 +9,7 @@ import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/presentation/auth_callback_screen.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
+import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 
@@ -50,6 +51,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.register,
         builder: (context, state) =>
             RegisterScreen(from: state.uri.queryParameters['from']),
+      ),
+      GoRoute(
+        path: AppRoutes.magicLink,
+        builder: (context, state) => MagicLinkScreen(
+          from: state.uri.queryParameters['from'],
+          // `extra` is untyped (Object?): take it only if it is a String.
+          initialEmail: switch (state.extra) {
+            final String email => email,
+            _ => null,
+          },
+        ),
       ),
       GoRoute(
         path: AppRoutes.authCallback,
