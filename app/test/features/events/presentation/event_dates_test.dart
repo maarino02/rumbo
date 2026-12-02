@@ -54,4 +54,15 @@ void main() {
   test('an event without dates is still being decided', () {
     expect(formatEventDates(null, null, now), 'Fecha por decidir');
   });
+
+  test('a single date shows its day and time', () {
+    expect(
+      formatEventDateTime(DateTime(2027, 1, 15, 8, 5), now),
+      'vie, 15 ene, 08:05',
+    );
+    expect(
+      formatEventDateTime(DateTime(2028, 3, 4, 9), now),
+      'sáb, 4 mar 2028, 09:00',
+    );
+  });
 }

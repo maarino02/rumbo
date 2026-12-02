@@ -1,0 +1,156 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/events/presentation/create_event_screen.dart';
+import 'package:rumbo/features/events/presentation/event_dates.dart';
+import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+
+import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_events_repository.dart';
+
+final _title = find.widgetWithText(TextFormField, 'Título');
+final _description = find.widgetWithText(
+  TextFormField,
+  'Descripción (opcional)',
+);
+final _place = find.widgetWithText(TextFormField, 'Lugar (opcional)');
+
+/// Taps [finder] after scrolling to it: the form is taller than the test
+/// screen.
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+/// Chooses day [day] of next month in the date picker that opens from
+/// [field], and keeps the time the time picker suggests. Next month, so the
+/// date is in the future whatever day the tests run.
+///
+/// The picker opens on the month of the date already chosen, if any: then
+/// it is already on next month, and [changeMonth] must be false.
+Future<void> _pickNextMonth(
+  WidgetTester tester,
+  String field,
+  int day, {
+  bool changeMonth = true,
+}) async {
+  await _tap(tester, find.text(field));
+  if (changeMonth) await _tap(tester, find.byTooltip('Mes siguiente'));
+  await _tap(tester, find.text('$day'));
+  await _tap(tester, find.text('ACEPTAR')); // Date picker.
+  await _tap(tester, find.text('ACEPTAR')); // Time picker.
+}
+
+/// Day [day] of next month at [hour], in local time.
+DateTime _nextMonth(int day, int hour) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month + 1, day, hour);
+}
+
+void main() {
+  late FakeAuthRepository auth;
+  late FakeEventsRepository events;
+
+  setUp(() {
+    auth = FakeAuthRepository(user: testUser);
+    events = FakeEventsRepository();
+  });
+  tearDown(() => auth.close());
+
+  Future<void> openForm(WidgetTester tester) async {
+    await pumpAppAt(tester, auth, events: events);
+    await _tap(tester, find.text('Nueva quedada'));
+  }
+
+  testWidgets('the button on the home screen opens the form', (tester) async {
+    await openForm(tester);
+
+    expect(find.byType(CreateEventScreen), findsOneWidget);
+  });
+
+  testWidgets('creates an event and shows it on the home screen', (
+    tester,
+  ) async {
+    await openForm(tester);
+
+    await tester.enterText(_title, 'Cena');
+    await tester.enterText(_description, 'Trae postre');
+    await tester.enterText(_place, ' Casa de Ana ');
+    // The time picker suggests 20:00 for a start that was not chosen yet.
+    await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
+    await _tap(tester, find.text('Crear quedada'));
+
+    final created = events.created!;
+    expect(created.title, 'Cena');
+    expect(created.description, 'Trae postre');
+    expect(created.startsAt, _nextMonth(15, 20));
+    // The default length: two hours.
+    expect(created.endsAt, _nextMonth(15, 22));
+    expect(created.place, const Place(name: 'Casa de Ana'));
+
+    expect(find.text('Quedada creada'), findsOneWidget);
+    expect(find.byType(CreateEventScreen), findsNothing);
+    expect(find.text('Cena'), findsOneWidget);
+  });
+
+  testWidgets('the end follows the start and keeps the length', (tester) async {
+    await openForm(tester);
+
+    await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
+    final now = DateTime.now();
+    expect(find.text(formatEventDateTime(_nextMonth(15, 22), now)), findsOne);
+
+    // Choose the start again, on another day: the picker suggests the time
+    // that was chosen before.
+    await _pickNextMonth(
+      tester,
+      formatEventDateTime(_nextMonth(15, 20), now),
+      16,
+      changeMonth: false,
+    );
+
+    expect(find.text(formatEventDateTime(_nextMonth(16, 20), now)), findsOne);
+    expect(find.text(formatEventDateTime(_nextMonth(16, 22), now)), findsOne);
+  });
+
+  testWidgets('creates an event without a date', (tester) async {
+    await openForm(tester);
+
+    await tester.enterText(_title, 'Excursión');
+    await _tap(tester, find.text('Fecha por decidir'));
+    expect(find.text('Elige cuándo empieza'), findsNothing);
+    await _tap(tester, find.text('Crear quedada'));
+
+    expect(events.created!.startsAt, isNull);
+    expect(events.created!.endsAt, isNull);
+    expect(events.created!.place, isNull);
+  });
+
+  testWidgets('shows every error before sending anything', (tester) async {
+    await openForm(tester);
+
+    await _tap(tester, find.text('Crear quedada'));
+
+    expect(find.text('Ponle un título'), findsOneWidget);
+    // Twice: the placeholder of the field and its error.
+    expect(find.text('Elige cuándo empieza'), findsNWidgets(2));
+    expect(events.created, isNull);
+  });
+
+  testWidgets('shows why the event could not be created', (tester) async {
+    events.failure = EventFailure.network;
+    await openForm(tester);
+
+    await tester.enterText(_title, 'Cena');
+    await _tap(tester, find.text('Fecha por decidir'));
+    await _tap(tester, find.text('Crear quedada'));
+
+    expect(
+      find.text(eventFailureMessage(EventFailure.network)),
+      findsOneWidget,
+    );
+    expect(find.byType(CreateEventScreen), findsOneWidget);
+  });
+}

@@ -6,6 +6,7 @@
 abstract final class AppRoutes {
   static const home = '/';
   static const profile = '/profile';
+  static const newEvent = '/events/new';
   static const login = '/login';
   static const register = '/register';
   static const magicLink = '/magic-link';

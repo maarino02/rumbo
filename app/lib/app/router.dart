@@ -11,6 +11,7 @@ import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
+import 'package:rumbo/features/events/presentation/create_event_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
@@ -49,6 +50,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             // Relative to the parent: 'profile', not '/profile'.
             path: AppRoutes.profile.substring(1),
             builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.newEvent.substring(1),
+            builder: (context, state) => const CreateEventScreen(),
           ),
         ],
       ),

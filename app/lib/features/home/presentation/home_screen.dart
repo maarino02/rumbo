@@ -6,7 +6,8 @@ import 'package:rumbo/features/events/presentation/my_events_list.dart';
 import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
-/// First screen of the app: the user's events and the button to the profile.
+/// First screen of the app: the user's events, the button to create one and
+/// the button to the profile.
 ///
 /// It is the frame of the screen; each feature brings its own content (the
 /// list comes from `events`).
@@ -31,6 +32,11 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       body: const SafeArea(child: MyEventsList()),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.go(AppRoutes.newEvent),
+        icon: const Icon(Icons.add),
+        label: const Text('Nueva quedada'),
+      ),
     );
   }
 }

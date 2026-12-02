@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/place.dart';
 
 /// An event for tests. Dates in 2099 by default, so it is upcoming whatever
 /// day the tests run.
@@ -49,5 +50,46 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     await pending?.future;
     if (failure case final failure?) throw failure;
     return [...events];
+  }
+
+  /// The arguments of the last [create], as the screen sent them.
+  ({
+    String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  })?
+  created;
+
+  @override
+  Future<Event> create({
+    required String title,
+    String? description,
+    DateTime? startsAt,
+    DateTime? endsAt,
+    Place? place,
+  }) async {
+    created = (
+      title: title,
+      description: description,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      place: place,
+    );
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    // Like the database: trimmed title, generated id and code.
+    final event = Event(
+      id: 'event-${events.length + 1}',
+      organizerId: 'user-1',
+      title: title.trim(),
+      inviteCode: 'new-code',
+      startsAt: startsAt,
+      endsAt: endsAt,
+      place: place,
+    );
+    events.add(event);
+    return event;
   }
 }
