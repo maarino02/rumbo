@@ -1,0 +1,105 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/place.dart';
+
+const _row = {
+  'id': 'event-1',
+  'organizer_id': 'user-1',
+  'title': 'Cena',
+  'description': 'Trae postre',
+  'starts_at': '2027-01-15T19:00:00+00:00',
+  'ends_at': '2027-01-15T21:00:00+00:00',
+  'place_name': 'Casa de Ana',
+  'place_lat': 40.4168,
+  'place_lng': -3.7038,
+  'invite_code': 'abcdefghijklmnop',
+};
+
+/// The row with some columns changed.
+Map<String, dynamic> _rowWith(Map<String, Object?> changes) => {
+  ..._row,
+  ...changes,
+};
+
+void main() {
+  test('reads a full row as PostgREST returns it', () {
+    expect(
+      Event.fromJson(_row),
+      Event(
+        id: 'event-1',
+        organizerId: 'user-1',
+        title: 'Cena',
+        inviteCode: 'abcdefghijklmnop',
+        description: 'Trae postre',
+        startsAt: DateTime.utc(2027, 1, 15, 19),
+        endsAt: DateTime.utc(2027, 1, 15, 21),
+        place: const Place(
+          name: 'Casa de Ana',
+          latitude: 40.4168,
+          longitude: -3.7038,
+        ),
+      ),
+    );
+  });
+
+  test('keeps the dates in UTC', () {
+    final event = Event.fromJson(_row);
+
+    expect(event.startsAt!.isUtc, isTrue);
+    expect(event.endsAt!.isUtc, isTrue);
+  });
+
+  test('reads an event without date, place or description', () {
+    final event = Event.fromJson(
+      _rowWith({
+        'description': null,
+        'starts_at': null,
+        'ends_at': null,
+        'place_name': null,
+        'place_lat': null,
+        'place_lng': null,
+      }),
+    );
+
+    expect(event.description, isNull);
+    expect(event.startsAt, isNull);
+    expect(event.endsAt, isNull);
+    expect(event.place, isNull);
+  });
+
+  test('reads whole-number coordinates, which JSON sends as integers', () {
+    final event = Event.fromJson(_rowWith({'place_lat': 40, 'place_lng': -3}));
+
+    expect(event.place!.latitude, 40.0);
+    expect(event.place!.longitude, -3.0);
+  });
+
+  test('reads a place with a name and no coordinates', () {
+    final event = Event.fromJson(
+      _rowWith({'place_lat': null, 'place_lng': null}),
+    );
+
+    expect(event.place, const Place(name: 'Casa de Ana'));
+    expect(event.place!.hasCoordinates, isFalse);
+  });
+
+  test('fails on a row with an unexpected shape', () {
+    expect(
+      () => Event.fromJson(_rowWith({'title': 42})),
+      throwsA(isA<TypeError>()),
+    );
+  });
+
+  test('rejects a start without an end in development', () {
+    expect(
+      () => Event(
+        id: 'event-1',
+        organizerId: 'user-1',
+        title: 'Cena',
+        inviteCode: 'abcdefghijklmnop',
+        startsAt: DateTime.utc(2027),
+      ),
+      throwsA(isA<AssertionError>()),
+    );
+  });
+}
