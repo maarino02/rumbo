@@ -36,6 +36,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Shown by iOS when the app opens the photo gallery to choose a profile photo. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rumbo usa tus fotos solo para que elijas tu foto de perfil.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

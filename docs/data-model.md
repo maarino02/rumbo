@@ -121,6 +121,7 @@ erDiagram
 | Table | Constraint | Guarantees |
 |---|---|---|
 | `profiles` | `CHECK (char_length(display_name) BETWEEN 1 AND 50 AND display_name !~ '^\s\|\s$')` | A name is always shown, with no whitespace at either end. |
+| `profiles` | `CHECK (avatar_path IS NULL OR avatar_path = id::text \|\| '/avatar')` | A profile can only point to its own photo, never to another user's. |
 | `events` | `CHECK (char_length(title) BETWEEN 1 AND 100)` | Non-empty, bounded titles. |
 | `events` | `CHECK ((starts_at IS NULL) = (ends_at IS NULL))` | Both dates or none. |
 | `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
@@ -203,6 +204,7 @@ cannot be tricked with objects from another schema.
 | `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
 | `messages` | Members | Myself, as a member | — | Myself |
 | `push_tokens` | Myself | Myself | Myself | Myself |
+| `storage.objects` (bucket `avatars`) | Myself (from phase 3, also someone I share an event with) | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
 - Policies call `(select auth.uid())` instead of `auth.uid()` so that PostgreSQL
   evaluates it once per query instead of once per row.

@@ -12,6 +12,7 @@ import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
+import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 /// Navigation of the app: maps each URL path to a screen.
 ///
@@ -41,6 +42,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.home,
         builder: (context, state) => const HomeScreen(),
+        // Sub-routes are stacked on top of home: /profile shows a back button
+        // to home, even when opened directly from a URL.
+        routes: [
+          GoRoute(
+            // Relative to the parent: 'profile', not '/profile'.
+            path: AppRoutes.profile.substring(1),
+            builder: (context, state) => const ProfileScreen(),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.login,
