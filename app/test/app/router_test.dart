@@ -1,21 +1,9 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rumbo/app/app.dart';
-import 'package:rumbo/app/router.dart';
 import 'package:rumbo/core/presentation/not_found_screen.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 
 import '../helpers/fake_auth_repository.dart';
-
-/// Navigates as if the user had typed [location] in the browser.
-Future<void> go(WidgetTester tester, String location) async {
-  final container = ProviderScope.containerOf(
-    tester.element(find.byType(RumboApp)),
-  );
-  container.read(routerProvider).go(location);
-  await tester.pumpAndSettle();
-}
 
 void main() {
   late FakeAuthRepository auth;
@@ -27,7 +15,7 @@ void main() {
     auth = FakeAuthRepository(user: testUser);
     await tester.pumpWidget(appWith(auth));
 
-    await go(tester, '/no-existe');
+    await goTo(tester, '/no-existe');
 
     expect(find.byType(NotFoundScreen), findsOneWidget);
     expect(find.text('Página no encontrada'), findsOneWidget);
@@ -70,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // A private route that does not exist yet stands in for an invitation.
-    await go(tester, '/no-existe');
+    await goTo(tester, '/no-existe');
     expect(find.byType(LoginScreen), findsOneWidget);
 
     auth.emit(testUser);
@@ -83,7 +71,7 @@ void main() {
     auth = FakeAuthRepository(user: testUser);
     await tester.pumpWidget(appWith(auth));
 
-    await go(tester, '/login');
+    await goTo(tester, '/login');
 
     expect(find.byType(HomeScreen), findsOneWidget);
   });

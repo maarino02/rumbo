@@ -15,8 +15,8 @@ String? authRedirect({required bool signedIn, required Uri location}) {
     // Home is where sign-in leads anyway: no need for `from`.
     final from = location.toString() == AppRoutes.home
         ? null
-        : {'from': location.toString()};
-    return Uri(path: AppRoutes.login, queryParameters: from).toString();
+        : location.toString();
+    return AppRoutes.withFrom(AppRoutes.login, from);
   }
 
   if (onPublicRoute) {

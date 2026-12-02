@@ -10,4 +10,11 @@ abstract final class AppRoutes {
 
   /// Routes that can be opened without a session.
   static const public = {login, register};
+
+  /// [path] with the `from` query parameter, when there is one: the location
+  /// to go back to after signing in.
+  static String withFrom(String path, String? from) => Uri(
+    path: path,
+    queryParameters: from == null ? null : {'from': from},
+  ).toString();
 }
