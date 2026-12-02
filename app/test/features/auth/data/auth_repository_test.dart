@@ -169,6 +169,13 @@ void main() {
     verify(() => auth.signOut()).called(1);
   });
 
+  test('signOut does not fail when the server cannot be reached', () async {
+    // Supabase has already removed the local session when this happens.
+    when(() => auth.signOut()).thenThrow(AuthRetryableFetchException());
+
+    await expectLater(repository.signOut(), completes);
+  });
+
   test('currentUser translates the Supabase user', () {
     when(() => auth.currentUser).thenReturn(_user());
 

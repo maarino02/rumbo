@@ -57,7 +57,18 @@ class AuthRepository {
       );
 
   /// Signs out on this device only; other devices keep their sessions.
-  Future<void> signOut() => _guard(_auth.signOut);
+  ///
+  /// Never fails: Supabase removes the local session first and only then
+  /// tells the server. If that request fails (for example, offline), the
+  /// device is already signed out; the server-side session just expires
+  /// on its own.
+  Future<void> signOut() async {
+    try {
+      await _auth.signOut();
+    } on AuthException {
+      // Nothing to tell the user: the sign-out on this device worked.
+    }
+  }
 
   /// Runs [action] and translates any Supabase error into an [AuthFailure].
   Future<T> _guard<T>(Future<T> Function() action) async {
