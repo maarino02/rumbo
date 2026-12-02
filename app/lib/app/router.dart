@@ -6,6 +6,7 @@ import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/presentation/not_found_screen.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
+import 'package:rumbo/features/auth/presentation/auth_callback_screen.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
@@ -49,6 +50,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.register,
         builder: (context, state) =>
             RegisterScreen(from: state.uri.queryParameters['from']),
+      ),
+      GoRoute(
+        path: AppRoutes.authCallback,
+        builder: (context, state) => AuthCallbackScreen(uri: state.uri),
       ),
     ],
     errorBuilder: (context, state) => const NotFoundScreen(),

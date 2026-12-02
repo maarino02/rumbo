@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// Settings that change between environments: the local Supabase or the
 /// hosted project.
 ///
@@ -10,6 +12,20 @@ abstract final class AppConfig {
     'SUPABASE_PUBLISHABLE_KEY',
   );
 
+  /// Where email links (sign-up confirmation, magic link) bring the user back
+  /// to in the web app. It depends on where the app is served.
+  static const authRedirectUrlWeb = String.fromEnvironment(
+    'AUTH_REDIRECT_URL_WEB',
+  );
+
+  /// The same for Android and iOS: the custom scheme registered in
+  /// `AndroidManifest.xml` and `Info.plist`, equal in every environment.
+  static const authRedirectUrlMobile = 'rumbo://app/auth-callback';
+
+  /// The redirect URL for the platform the app is running on.
+  static String get authRedirectUrl =>
+      kIsWeb ? authRedirectUrlWeb : authRedirectUrlMobile;
+
   /// Stops the app at startup if it was built without a valid configuration,
   /// instead of failing later with a confusing network error.
   ///
@@ -17,8 +33,9 @@ abstract final class AppConfig {
   static void validate({
     String url = supabaseUrl,
     String publishableKey = supabasePublishableKey,
+    String redirectUrlWeb = authRedirectUrlWeb,
   }) {
-    if (url.isEmpty || publishableKey.isEmpty) {
+    if (url.isEmpty || publishableKey.isEmpty || redirectUrlWeb.isEmpty) {
       throw StateError(
         'Missing Supabase configuration. Run the app with '
         '--dart-define-from-file=config/local.json '

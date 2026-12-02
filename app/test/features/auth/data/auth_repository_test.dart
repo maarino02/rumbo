@@ -25,13 +25,15 @@ User _user({String id = 'user-1', String email = 'ana@example.com'}) => User(
 Session _session(User user) =>
     Session(accessToken: 'token', tokenType: 'bearer', user: user);
 
+const _redirectUrl = 'rumbo://app/auth-callback';
+
 void main() {
   late MockGoTrueClient auth;
   late AuthRepository repository;
 
   setUp(() {
     auth = MockGoTrueClient();
-    repository = AuthRepository(auth);
+    repository = AuthRepository(auth, redirectUrl: _redirectUrl);
   });
 
   group('signUp', () {
@@ -41,11 +43,13 @@ void main() {
           email: any(named: 'email'),
           password: any(named: 'password'),
           data: any(named: 'data'),
+          emailRedirectTo: any(named: 'emailRedirectTo'),
         ),
       ).thenAnswer((_) async => response);
     }
 
-    test('sends the trimmed email and the display name as metadata', () async {
+    test('sends the trimmed email, the display name as metadata and the '
+        'redirect URL', () async {
       stubSignUp(AuthResponse(user: _user()));
 
       await repository.signUp(
@@ -59,6 +63,7 @@ void main() {
           email: 'ana@example.com',
           password: 'password123',
           data: {'display_name': 'Ana'},
+          emailRedirectTo: _redirectUrl,
         ),
       ).called(1);
     });
@@ -227,6 +232,56 @@ void main() {
         ..add(AuthState(AuthChangeEvent.signedIn, _session(_user())))
         ..addError(AuthRetryableFetchException())
         ..add(const AuthState(AuthChangeEvent.signedOut, null));
+    });
+  });
+
+  group('callbackFailures', () {
+    late StreamController<AuthState> events;
+
+    setUp(() {
+      events = StreamController<AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => events.stream);
+    });
+
+    tearDown(() => events.close());
+
+    test('reports a failed link exchange and ignores the rest', () {
+      expect(
+        repository.callbackFailures(),
+        emitsInOrder([AuthFailure.invalidLink, emitsDone]),
+      );
+
+      events
+        ..add(const AuthState(AuthChangeEvent.initialSession, null))
+        // Offline: Supabase retries, it says nothing about the link.
+        ..addError(AuthRetryableFetchException())
+        // What Supabase throws when the code verifier is missing.
+        ..addError(
+          const AuthException(
+            'Code verifier could not be found in local storage.',
+          ),
+        );
+      unawaited(events.close());
+    });
+  });
+
+  group('callbackUrlFailure', () {
+    AuthFailure? failureOf(String url) =>
+        AuthRepository.callbackUrlFailure(Uri.parse(url));
+
+    test('accepts a link with a code', () {
+      expect(failureOf('/auth-callback?code=abc'), isNull);
+    });
+
+    test('rejects an expired link and a link without a code', () {
+      expect(
+        failureOf(
+          '/auth-callback?error=access_denied&error_code=otp_expired'
+          '&error_description=Email+link+is+invalid+or+has+expired',
+        ),
+        AuthFailure.invalidLink,
+      );
+      expect(failureOf('/auth-callback'), AuthFailure.invalidLink);
     });
   });
 }

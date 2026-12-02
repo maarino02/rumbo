@@ -16,6 +16,10 @@ String authFailureMessage(AuthFailure failure) => switch (failure) {
   AuthFailure.invalidEmail => 'El correo no es válido.',
   AuthFailure.tooManyRequests =>
     'Demasiados intentos. Espera unos minutos y vuelve a probar.',
+  AuthFailure.invalidLink =>
+    'No hemos podido entrar con este enlace: puede que haya caducado, que ya '
+        'se haya usado o que se pidiera en otro dispositivo o navegador. Si '
+        'era para confirmar tu cuenta, ya está confirmada: inicia sesión.',
   AuthFailure.network =>
     'No hay conexión con el servidor. Comprueba tu conexión a internet.',
   AuthFailure.unknown => 'Algo ha fallado. Vuelve a intentarlo.',

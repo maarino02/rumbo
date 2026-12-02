@@ -23,6 +23,11 @@ enum AuthFailure implements Exception {
   /// Too many requests or emails in a short time.
   tooManyRequests,
 
+  /// An email link that is expired, already used, or opened on another
+  /// device or browser than the one that asked for it (the PKCE flow needs
+  /// a secret kept where the link was requested).
+  invalidLink,
+
   /// The server could not be reached.
   network,
 

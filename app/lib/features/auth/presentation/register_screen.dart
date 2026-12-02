@@ -172,9 +172,9 @@ class _CheckEmail extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Te hemos enviado un enlace a $email. Ábrelo para confirmar tu '
-          'cuenta y después inicia sesión. Si no lo ves, mira en la carpeta '
-          'de spam.',
+          'Te hemos enviado un enlace a $email. Ábrelo en este dispositivo '
+          'para confirmar tu cuenta y entrar. Si no lo ves, mira en la '
+          'carpeta de spam.',
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),

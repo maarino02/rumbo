@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/core/config/app_config.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
@@ -7,7 +10,10 @@ import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
 final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ref.watch(supabaseClientProvider).auth),
+  (ref) => AuthRepository(
+    ref.watch(supabaseClientProvider).auth,
+    redirectUrl: AppConfig.authRedirectUrl,
+  ),
 );
 
 /// Email and password authentication with Supabase Auth.
@@ -15,9 +21,13 @@ final authRepositoryProvider = Provider<AuthRepository>(
 /// The only class of the feature that knows about Supabase: it returns
 /// [AuthUser] and throws [AuthFailure], never the SDK types.
 class AuthRepository {
-  AuthRepository(this._auth);
+  AuthRepository(this._auth, {required this._redirectUrl});
 
   final GoTrueClient _auth;
+
+  /// Where the links in Supabase emails bring the user back to: the
+  /// `/auth-callback` route of the web app or of the mobile app.
+  final String _redirectUrl;
 
   /// The signed-in user, or `null` when nobody is signed in.
   AuthUser? get currentUser => _toAuthUser(_auth.currentUser);
@@ -33,6 +43,41 @@ class AuthRepository {
       // Token refreshes emit the same user again; skip them.
       .distinct();
 
+  /// Failures of email links, for the `/auth-callback` screen.
+  ///
+  /// When the app is opened from a link, Supabase exchanges the code in it
+  /// for a session on its own, and reports a failure only as an error of
+  /// [GoTrueClient.onAuthStateChange]. That stream replays past events, so
+  /// a failure that happened at startup (on the web) also arrives.
+  Stream<AuthFailure> callbackFailures() =>
+      _auth.onAuthStateChange
+      // Turns every error into a value and drops the rest of the events.
+      .transform(
+        StreamTransformer<AuthState, AuthFailure>.fromHandlers(
+          handleData: (_, _) {},
+          handleError: (error, stackTrace, sink) {
+            // Network errors are retried by Supabase; they are not a bad link.
+            if (error is AuthException &&
+                error is! AuthRetryableFetchException) {
+              sink.add(AuthFailure.invalidLink);
+            }
+          },
+        ),
+      );
+
+  /// Checks the URL of `/auth-callback` before any exchange: Supabase
+  /// redirects with `error_code` (for example, `otp_expired`) when the link
+  /// is expired or used, and a valid link always carries a `code`.
+  static AuthFailure? callbackUrlFailure(Uri uri) {
+    final parameters = uri.queryParameters;
+    if (parameters.containsKey('error') ||
+        parameters.containsKey('error_code') ||
+        !parameters.containsKey('code')) {
+      return AuthFailure.invalidLink;
+    }
+    return null;
+  }
+
   /// Creates an account. [displayName] is stored in the user metadata, where
   /// the `handle_new_user` trigger reads it to create the profile.
   Future<SignUpResult> signUp({
@@ -44,6 +89,8 @@ class AuthRepository {
       email: email.trim(),
       password: password,
       data: {'display_name': displayName.trim()},
+      // The confirmation link comes back to the app, which signs in.
+      emailRedirectTo: _redirectUrl,
     );
     // With email confirmation enabled there is a user but no session yet.
     return response.session == null

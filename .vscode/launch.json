@@ -9,7 +9,11 @@
       "request": "launch",
       "cwd": "app",
       "program": "lib/main.dart",
-      "toolArgs": ["--dart-define-from-file=config/local.json"]
+      "toolArgs": [
+        "--dart-define-from-file=config/local.json",
+        // A fixed web port: email links come back to localhost:3000.
+        "--web-port=3000"
+      ]
     },
     {
       "name": "Rumbo (production)",
@@ -17,7 +21,10 @@
       "request": "launch",
       "cwd": "app",
       "program": "lib/main.dart",
-      "toolArgs": ["--dart-define-from-file=config/production.json"]
+      "toolArgs": [
+        "--dart-define-from-file=config/production.json",
+        "--web-port=3000"
+      ]
     }
   ]
 }
