@@ -5,6 +5,7 @@ import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
+import 'package:rumbo/features/events/domain/event_preview.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
@@ -156,6 +157,46 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       endsAt: endsAt,
       place: place,
     );
+  }
+
+  /// The events each invitation code leads to, by code. They may also be in
+  /// [events] (the user is already a member) or not.
+  final invites = <String, Event>{};
+
+  /// The codes [joinEvent] was called with.
+  final joined = <String>[];
+
+  @override
+  Future<EventPreview?> previewInvite(String code) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final event = invites[code];
+    if (event == null) return null;
+    return EventPreview(
+      title: event.title,
+      organizerName: 'Luis',
+      isMember: events.any((e) => e.id == event.id),
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+      placeName: event.place?.name,
+    );
+  }
+
+  @override
+  Future<String> joinEvent(String code) async {
+    joined.add(code);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final event = invites[code];
+    if (event == null) throw EventFailure.invalidInvite;
+    // Like join_event: joining twice changes nothing.
+    if (!events.any((e) => e.id == event.id)) {
+      events.add(event);
+      (members[event.id] ??= []).add(
+        testMember(id: 'member-joined', role: MemberRole.attendee, rsvp: null),
+      );
+    }
+    return event.id;
   }
 
   /// How many times a code was regenerated.

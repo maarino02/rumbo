@@ -31,6 +31,34 @@ void main() {
     });
   });
 
+  group('the invitation', () {
+    test('is never redirected, with or without a session', () {
+      for (final signedIn in [false, true]) {
+        expect(
+          redirect(signedIn: signedIn, location: '/invite?code=a'),
+          isNull,
+        );
+        // As shared: with a trailing slash.
+        expect(
+          redirect(signedIn: signedIn, location: '/invite/?code=a'),
+          isNull,
+        );
+      }
+    });
+
+    test('is where sign-in goes back to', () {
+      final login = Uri(
+        path: '/login',
+        queryParameters: {'from': '/invite?code=a'},
+      );
+
+      expect(
+        redirect(signedIn: true, location: login.toString()),
+        '/invite?code=a',
+      );
+    });
+  });
+
   group('signed in', () {
     test('stays on private routes', () {
       expect(redirect(signedIn: true, location: '/'), isNull);

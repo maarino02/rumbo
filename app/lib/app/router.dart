@@ -14,6 +14,7 @@ import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/events/presentation/edit_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
+import 'package:rumbo/features/events/presentation/invite_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
@@ -73,6 +74,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      // Top level, not under home: it is also shown without a session.
+      GoRoute(
+        path: AppRoutes.invite,
+        builder: (context, state) =>
+            InviteScreen(code: state.uri.queryParameters['code']),
       ),
       GoRoute(
         path: AppRoutes.login,

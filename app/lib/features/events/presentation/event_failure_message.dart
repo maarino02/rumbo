@@ -9,6 +9,9 @@ String eventFailureMessage(EventFailure failure) => switch (failure) {
     'Algún dato de la quedada no es válido. Revísalo y vuelve a intentarlo.',
   EventFailure.notFound =>
     'No hemos encontrado la quedada. Puede que la hayan borrado.',
+  EventFailure.invalidInvite =>
+    'Este enlace de invitación ya no es válido. Pide uno nuevo a quien te '
+        'invitó.',
   EventFailure.network =>
     'No hay conexión con el servidor. Comprueba tu conexión a internet.',
   EventFailure.unknown => 'Algo ha fallado. Vuelve a intentarlo.',

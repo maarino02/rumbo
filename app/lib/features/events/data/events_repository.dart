@@ -3,6 +3,7 @@ import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
+import 'package:rumbo/features/events/domain/event_preview.dart';
 import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -131,6 +132,35 @@ class EventsRepository {
     () =>
         _client.rpc<String>('regenerate_invite_code', params: {'eid': eventId}),
   );
+
+  /// What the invitation [code] leads to, or `null` if it leads nowhere
+  /// (mistyped, or the link was changed).
+  Future<EventPreview?> previewInvite(String code) => _guard(() async {
+    // A function that returns a table answers with a list of rows.
+    final rows = await _client.rpc<List<dynamic>>(
+      'event_preview',
+      params: {'code': code},
+    );
+    return rows.isEmpty
+        ? null
+        : EventPreview.fromJson(rows.first as Map<String, dynamic>);
+  });
+
+  /// Joins the event of the invitation [code] and returns its id. Joining an
+  /// event the user already belongs to just returns the id.
+  ///
+  /// Throws [EventFailure.invalidInvite] if the code leads nowhere.
+  Future<String> joinEvent(String code) async {
+    try {
+      return await _guard(
+        () => _client.rpc<String>('join_event', params: {'code': code}),
+      );
+    } on EventFailure catch (failure) {
+      // Here P0002 means a bad code, not a missing event.
+      if (failure == EventFailure.notFound) throw EventFailure.invalidInvite;
+      rethrow;
+    }
+  }
 
   /// Row-Level Security does not reject a delete of a row the user may not
   /// delete: it just deletes nothing. Asking for the deleted ids tells.

@@ -8,6 +8,10 @@ enum EventFailure implements Exception {
   /// does not tell these apart, on purpose.
   notFound,
 
+  /// The invitation code does not belong to any event: it was mistyped or
+  /// the organizer changed the link.
+  invalidInvite,
+
   /// The server could not be reached.
   network,
 

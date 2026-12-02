@@ -240,6 +240,62 @@ void main() {
     });
   });
 
+  group('previewInvite', () {
+    test('calls the database function and reads the row', () async {
+      serve(
+        (request) async => _json(request, [
+          {
+            'title': 'Cena',
+            'starts_at': '2027-01-15T19:00:00+00:00',
+            'ends_at': '2027-01-15T21:00:00+00:00',
+            'place_name': 'Casa de Ana',
+            'organizer_name': 'Ana',
+            'is_member': false,
+          },
+        ]),
+      );
+
+      final preview = await repository.previewInvite('abc');
+
+      final request = requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/rest/v1/rpc/event_preview');
+      expect(jsonDecode(request.body), {'code': 'abc'});
+      expect(preview!.title, 'Cena');
+      expect(preview.organizerName, 'Ana');
+      expect(preview.isMember, isFalse);
+      expect(preview.startsAt, DateTime.utc(2027, 1, 15, 19));
+      expect(preview.placeName, 'Casa de Ana');
+    });
+
+    test('a code that leads nowhere is null', () async {
+      serve((request) async => _json(request, <Object>[]));
+
+      expect(await repository.previewInvite('abc'), isNull);
+    });
+  });
+
+  group('joinEvent', () {
+    test('calls the database function and returns the event id', () async {
+      serve((request) async => _json(request, _eventId));
+
+      expect(await repository.joinEvent('abc'), _eventId);
+      expect(requests.single.url.path, '/rest/v1/rpc/join_event');
+      expect(jsonDecode(requests.single.body), {'code': 'abc'});
+    });
+
+    test('translates P0002 into invalidInvite', () {
+      serve(
+        (request) async => _json(request, {
+          'code': 'P0002',
+          'message': 'Invalid invite code',
+        }, 400),
+      );
+
+      expect(repository.joinEvent('abc'), throwsA(EventFailure.invalidInvite));
+    });
+  });
+
   group('regenerateInviteCode', () {
     test('calls the database function and returns the new code', () async {
       serve((request) async => _json(request, 'NEWCODE-1234567'));
