@@ -1,12 +1,16 @@
 import 'dart:typed_data';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
+import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
 import 'package:rumbo/features/profile/presentation/profile_failure_message.dart';
+import 'package:rumbo/features/profile/presentation/profile_provider.dart';
+import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_profile_repository.dart';
@@ -16,6 +20,12 @@ final _save = find.widgetWithText(FilledButton, 'Guardar nombre');
 
 String _nameText(WidgetTester tester) =>
     tester.widget<TextFormField>(_name).controller!.text;
+
+/// The state of the profile right after signing out: loaded, and null.
+class _SignedOutProfile extends ProfileNotifier {
+  @override
+  Future<Profile?> build() async => null;
+}
 
 void main() {
   late FakeAuthRepository auth;
@@ -180,5 +190,20 @@ void main() {
       // Back to the initial of the name.
       expect(find.text('A'), findsOneWidget);
     });
+  });
+
+  // Through the router this screen is never shown without a session, so the
+  // screen is pumped on its own.
+  testWidgets('a null profile is not shown as loading', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [profileProvider.overrideWith(_SignedOutProfile.new)],
+        child: const MaterialApp(home: ProfileScreen()),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(_name, findsNothing);
   });
 }

@@ -25,8 +25,13 @@ class ProfileScreen extends ConsumerWidget {
       body: SafeArea(
         // `switch` on the AsyncValue: one branch per state, checked by the
         // compiler. Data that was already loaded wins over a later reload.
+        // `hasValue: true` instead of `value?`: a null profile (signed out)
+        // is data, not loading. The router leaves this screen right away.
         child: switch (profile) {
-          AsyncValue(:final value?) => _ProfileContent(profile: value),
+          AsyncValue(:final value, hasValue: true) =>
+            value == null
+                ? const SizedBox.shrink()
+                : _ProfileContent(profile: value),
           AsyncError() => _LoadError(
             onRetry: () => ref.invalidate(profileProvider),
           ),
