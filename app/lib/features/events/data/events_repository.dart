@@ -124,6 +124,14 @@ class EventsRepository {
     _checkDeleted(rows);
   });
 
+  /// Replaces the invitation code of an event, so the old link stops
+  /// working, and returns the new one. Only its organizer can: for anyone
+  /// else the function answers as if the event did not exist.
+  Future<String> regenerateInviteCode(String eventId) => _guard(
+    () =>
+        _client.rpc<String>('regenerate_invite_code', params: {'eid': eventId}),
+  );
+
   /// Row-Level Security does not reject a delete of a row the user may not
   /// delete: it just deletes nothing. Asking for the deleted ids tells.
   static void _checkDeleted(List<Map<String, dynamic>> rows) {

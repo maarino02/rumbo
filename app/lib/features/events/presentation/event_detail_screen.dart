@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
@@ -14,6 +16,7 @@ import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
+import 'package:rumbo/features/events/presentation/invitation.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
@@ -54,7 +57,7 @@ class EventDetailScreen extends ConsumerWidget {
   }
 }
 
-enum _EventAction { edit, delete, leave }
+enum _EventAction { edit, changeLink, delete, leave }
 
 /// The ⋮ menu of the event: edit and delete for the organizer, leave for an
 /// attendee.
@@ -80,12 +83,17 @@ class _EventMenu extends ConsumerWidget {
       tooltip: 'Más opciones',
       onSelected: (action) => switch (action) {
         _EventAction.edit => context.go(AppRoutes.editEvent(event.id)),
+        _EventAction.changeLink => _changeLink(context, ref),
         _EventAction.delete => _delete(context, ref),
         _EventAction.leave => _leave(context, ref, mine!),
       },
       itemBuilder: (context) => [
         if (isOrganizer) ...const [
           PopupMenuItem(value: _EventAction.edit, child: Text('Editar')),
+          PopupMenuItem(
+            value: _EventAction.changeLink,
+            child: Text('Cambiar enlace'),
+          ),
           PopupMenuItem(
             value: _EventAction.delete,
             child: Text('Borrar quedada'),
@@ -97,6 +105,30 @@ class _EventMenu extends ConsumerWidget {
           ),
       ],
     );
+  }
+
+  Future<void> _changeLink(BuildContext context, WidgetRef ref) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Cambiar el enlace?',
+      message:
+          'El anterior dejará de funcionar. Quien ya se haya unido seguirá '
+          'en la quedada.',
+      confirmLabel: 'Cambiar',
+    );
+    if (!confirmed || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(eventsRepositoryProvider).regenerateInviteCode(event.id);
+    } on EventFailure catch (failure) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(eventFailureMessage(failure))),
+      );
+      return;
+    }
+    messenger.showSnackBar(const SnackBar(content: Text('Enlace cambiado')));
+    // The event is fetched again, with the new code in the link.
+    if (context.mounted) ref.invalidate(eventProvider(event.id));
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
@@ -183,6 +215,8 @@ class _EventContent extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.place), title: Text(placeName)),
         if (description != null)
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
+        const Divider(),
+        _Invite(event),
         const Divider(),
         switch (members) {
           AsyncValue(:final value?) => _Members(
@@ -339,6 +373,46 @@ class _MyAnswerState extends ConsumerState<_MyAnswer> {
         ],
       ),
     );
+  }
+}
+
+/// The invitation link, for every member: anyone in the event can invite.
+class _Invite extends ConsumerWidget {
+  const _Invite(this.event);
+
+  final Event event;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final webUrl = ref.watch(webUrlProvider);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Invita con este enlace:'),
+          const SizedBox(height: 4),
+          // Selectable, so it can also be copied by hand.
+          SelectableText(
+            inviteLink(webUrl, event.inviteCode),
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: () => _copy(context, webUrl),
+            icon: const Icon(Icons.copy),
+            label: const Text('Copiar invitación'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copy(BuildContext context, String webUrl) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await Clipboard.setData(ClipboardData(text: inviteMessage(webUrl, event)));
+    messenger.showSnackBar(const SnackBar(content: Text('Invitación copiada')));
   }
 }
 

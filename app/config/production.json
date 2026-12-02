@@ -1,5 +1,6 @@
 {
   "SUPABASE_URL": "https://whceyemavcwppywzkfdw.supabase.co",
   "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_f_FU2ePeKmGUScg0yy3WFg_fGZaeBza",
-  "AUTH_REDIRECT_URL_WEB": "https://maarino02.github.io/rumbo/auth-callback"
+  "AUTH_REDIRECT_URL_WEB": "https://maarino02.github.io/rumbo/auth-callback",
+  "WEB_URL": "https://maarino02.github.io/rumbo"
 }

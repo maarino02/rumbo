@@ -158,6 +158,30 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     );
   }
 
+  /// How many times a code was regenerated.
+  int regenerations = 0;
+
+  @override
+  Future<String> regenerateInviteCode(String eventId) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final index = events.indexWhere((e) => e.id == eventId);
+    if (index == -1) throw EventFailure.notFound;
+    final current = events[index];
+    final code = 'regenerated-${++regenerations}';
+    events[index] = Event(
+      id: current.id,
+      organizerId: current.organizerId,
+      title: current.title,
+      inviteCode: code,
+      description: current.description,
+      startsAt: current.startsAt,
+      endsAt: current.endsAt,
+      place: current.place,
+    );
+    return code;
+  }
+
   @override
   Future<void> deleteEvent(String id) async {
     await pending?.future;

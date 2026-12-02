@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rumbo/app/app.dart';
 import 'package:rumbo/app/router.dart';
+import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
@@ -17,6 +18,9 @@ import 'fake_events_repository.dart';
 import 'fake_profile_repository.dart';
 
 const testUser = AuthUser(id: 'user-1', email: 'ana@example.com');
+
+/// The web URL of the app in widget tests.
+const testWebUrl = 'https://rumbo.test';
 
 /// An in-memory [AuthRepository] for widget tests: starts with [user], lets
 /// the test sign in and out with [emit], and records what the screens send.
@@ -132,6 +136,8 @@ ProviderScope appWith(
     eventsRepositoryProvider.overrideWithValue(
       events ?? FakeEventsRepository(),
     ),
+    // `flutter test` compiles no configuration.
+    webUrlProvider.overrideWithValue(testWebUrl),
     ...overrides,
   ],
   child: const RumboApp(),

@@ -240,6 +240,34 @@ void main() {
     });
   });
 
+  group('regenerateInviteCode', () {
+    test('calls the database function and returns the new code', () async {
+      serve((request) async => _json(request, 'NEWCODE-1234567'));
+
+      final code = await repository.regenerateInviteCode(_eventId);
+
+      expect(code, 'NEWCODE-1234567');
+      final request = requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/rest/v1/rpc/regenerate_invite_code');
+      expect(jsonDecode(request.body), {'eid': _eventId});
+    });
+
+    test('translates P0002 (not the organizer) into notFound', () {
+      serve(
+        (request) async => _json(request, {
+          'code': 'P0002',
+          'message': 'Event not found',
+        }, 400),
+      );
+
+      expect(
+        repository.regenerateInviteCode(_eventId),
+        throwsA(EventFailure.notFound),
+      );
+    });
+  });
+
   group('deleteEvent and removeMember', () {
     test('delete by id and ask for the deleted ids', () async {
       serve(
