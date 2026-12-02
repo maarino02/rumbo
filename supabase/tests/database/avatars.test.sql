@@ -49,7 +49,7 @@ select is(
 select policies_are(
   'storage', 'objects',
   array[
-    'Users can read their own avatar',
+    'Users can read their own and their co-members'' avatars',
     'Users can upload their own avatar',
     'Users can replace their own avatar',
     'Users can delete their own avatar'

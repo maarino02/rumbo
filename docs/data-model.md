@@ -122,7 +122,8 @@ erDiagram
 |---|---|---|
 | `profiles` | `CHECK (char_length(display_name) BETWEEN 1 AND 50 AND display_name !~ '^\s\|\s$')` | A name is always shown, with no whitespace at either end. |
 | `profiles` | `CHECK (avatar_path IS NULL OR avatar_path = id::text \|\| '/avatar')` | A profile can only point to its own photo, never to another user's. |
-| `events` | `CHECK (char_length(title) BETWEEN 1 AND 100)` | Non-empty, bounded titles. |
+| `events` | `CHECK (char_length(title) BETWEEN 1 AND 100 AND title !~ '^\s\|\s$')` | Non-empty, bounded titles with no whitespace at either end. |
+| `events` | `CHECK (char_length(description) BETWEEN 1 AND 1000)` and `CHECK (char_length(place_name) BETWEEN 1 AND 200)` | Bounded texts; "none" is always `NULL`, never an empty string. |
 | `events` | `CHECK ((starts_at IS NULL) = (ends_at IS NULL))` | Both dates or none. |
 | `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
 | `events` | `CHECK ((place_lat IS NULL) = (place_lng IS NULL))`, plus ranges −90..90 and −180..180 | Valid coordinates or none. |
@@ -197,14 +198,14 @@ cannot be tricked with objects from another schema.
 | Table | Read | Insert | Update | Delete |
 |---|---|---|---|---|
 | `profiles` | Myself, or someone I share an event with | Trigger on sign-up | Myself | Cascade from `auth.users` |
-| `events` | Members | Any user, with `organizer_id` = me | Organizer | Organizer |
-| `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Myself (leave) or the organizer (remove) |
+| `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me | Organizer | Organizer |
+| `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Attendees only: myself (leave) or the organizer (remove) |
 | `polls`, `poll_options` | Members | Organizer | Organizer, while open | Organizer |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
 | `messages` | Members | Myself, as a member | — | Myself |
 | `push_tokens` | Myself | Myself | Myself | Myself |
-| `storage.objects` (bucket `avatars`) | Myself (from phase 3, also someone I share an event with) | Myself, only `<my id>/avatar` | Same as insert | Myself |
+| `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
 - Policies call `(select auth.uid())` instead of `auth.uid()` so that PostgreSQL
   evaluates it once per query instead of once per row.
@@ -212,6 +213,18 @@ cannot be tricked with objects from another schema.
   open it.
 - Members cannot promote themselves: the `authenticated` role only has
   `UPDATE (rsvp)` on `event_members`.
+- The read policy on `events` also lets the organizer through (`organizer_id = me`):
+  in `INSERT ... RETURNING` the new row is checked before the trigger that adds the
+  organizer to `event_members` runs.
+- `organizer_id` and `invite_code` cannot be written by the client: they are left out of
+  the column privileges and come from their defaults (`auth.uid()` and
+  `new_invite_code()`).
+- The organizer cannot leave their own event: they delete it instead.
+- The `avatars` read policy casts the folder of the object name to `uuid` inside a
+  `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
+  of `AND`/`OR`, and a failing cast would break every read of the bucket.
+- The invitation functions can only be called by signed-in users, and never reveal
+  whether an event exists: guessing one of the 2^96 codes is not a practical attack.
 
 ## Real-time publication
 
@@ -231,9 +244,13 @@ voted in which event.
 | Name | Kind | What it does |
 |---|---|---|
 | `handle_new_user()` | Trigger on `auth.users` insert | Creates the matching `profiles` row. |
-| `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer`. |
-| `event_preview(code)` | `security definer` function | Returns title, date and organizer name for an invitation code, so a non-member can see what they are invited to. |
-| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. |
+| `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer` and answer `going`. |
+| `is_event_member(eid)`, `is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
+| `shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
+| `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
+| `event_preview(code)` | `security definer` function | Returns title, dates, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
+| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
+| `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
 
 ## Scheduled jobs (pg_cron)
