@@ -1,9 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
+import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 
-/// The round picture of a user. For now, the first letter of the name; the
-/// photo comes with the avatars bucket.
-class ProfileAvatar extends StatelessWidget {
+/// The round picture of a user: their photo or, without one (or while it
+/// loads), the first letter of their name.
+class ProfileAvatar extends ConsumerWidget {
   const ProfileAvatar({required this.profile, this.radius = 20, super.key});
 
   /// `null` while loading: shows a generic icon.
@@ -11,7 +13,23 @@ class ProfileAvatar extends StatelessWidget {
   final double radius;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = this.profile;
+    final path = profile?.avatarPath;
+    final url = profile == null || path == null
+        ? null
+        : ref.watch(avatarUrlProvider((path, profile.updatedAt))).value;
+
+    if (url != null) {
+      return CircleAvatar(
+        radius: radius,
+        backgroundImage: NetworkImage(url),
+        // Without a handler, a failed download (offline, expired URL) is
+        // reported as an error; the circle stays empty instead.
+        onBackgroundImageError: (_, _) {},
+      );
+    }
+
     final name = profile?.displayName;
     return CircleAvatar(
       radius: radius,

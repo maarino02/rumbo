@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rumbo/app/app.dart';
@@ -113,15 +114,19 @@ class FakeAuthRepository extends Fake implements AuthRepository {
 }
 
 /// The whole app, as in main.dart, with fakes instead of Supabase.
+///
+/// [overrides] replaces other providers, for example the photo gallery.
 ProviderScope appWith(
   FakeAuthRepository repository, {
   FakeProfileRepository? profiles,
+  List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
     authRepositoryProvider.overrideWithValue(repository),
     profileRepositoryProvider.overrideWithValue(
       profiles ?? FakeProfileRepository(),
     ),
+    ...overrides,
   ],
   child: const RumboApp(),
 );
@@ -133,8 +138,11 @@ Future<void> pumpAppAt(
   FakeAuthRepository repository, {
   String location = '/',
   FakeProfileRepository? profiles,
+  List<Override> overrides = const [],
 }) async {
-  await tester.pumpWidget(appWith(repository, profiles: profiles));
+  await tester.pumpWidget(
+    appWith(repository, profiles: profiles, overrides: overrides),
+  );
   await goTo(tester, location);
 }
 

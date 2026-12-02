@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
@@ -66,5 +68,37 @@ void main() {
       throwsA(ProfileFailure.network),
     );
     expect(container.read(profileProvider).value, testProfile);
+  });
+
+  test('setAvatar and removeAvatar replace the profile', () async {
+    await profile();
+    final notifier = container.read(profileProvider.notifier);
+
+    await notifier.setAvatar(Uint8List.fromList([0xFF, 0xD8, 0xFF]));
+    final withPhoto = (await profile())!;
+    expect(withPhoto.avatarPath, 'user-1/avatar');
+    expect(withPhoto.updatedAt.isAfter(testProfile.updatedAt), isTrue);
+
+    await notifier.removeAvatar();
+    expect((await profile())!.avatarPath, isNull);
+  });
+
+  test('a new photo gets a new URL key', () async {
+    await profile();
+    await container
+        .read(profileProvider.notifier)
+        .setAvatar(Uint8List.fromList([0xFF, 0xD8, 0xFF]));
+    final first = (await profile())!;
+    await container
+        .read(profileProvider.notifier)
+        .setAvatar(Uint8List.fromList([0xFF, 0xD8, 0xFF]));
+    final second = (await profile())!;
+
+    // Same path, different version: a different provider, a fresh URL.
+    expect(second.avatarPath, first.avatarPath);
+    expect(
+      avatarUrlProvider((second.avatarPath!, second.updatedAt)),
+      isNot(avatarUrlProvider((first.avatarPath!, first.updatedAt))),
+    );
   });
 }

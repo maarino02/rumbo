@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
@@ -6,6 +8,7 @@ import 'package:rumbo/features/auth/presentation/auth_validators.dart';
 import 'package:rumbo/features/auth/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
+import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
 import 'package:rumbo/features/profile/presentation/profile_failure_message.dart';
 import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
@@ -50,7 +53,7 @@ class _ProfileContent extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: ProfileAvatar(profile: profile, radius: 48)),
+              _AvatarSection(profile: profile),
               if (email != null) ...[
                 const SizedBox(height: 16),
                 Text(email, textAlign: TextAlign.center),
@@ -70,6 +73,97 @@ class _ProfileContent extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The photo, with buttons to change or remove it.
+class _AvatarSection extends ConsumerStatefulWidget {
+  const _AvatarSection({required this.profile});
+
+  final Profile profile;
+
+  @override
+  ConsumerState<_AvatarSection> createState() => _AvatarSectionState();
+}
+
+class _AvatarSectionState extends ConsumerState<_AvatarSection> {
+  var _busy = false;
+  ProfileFailure? _failure;
+
+  Future<void> _change() async {
+    final Uint8List? bytes;
+    try {
+      bytes = await ref.read(avatarPickerProvider)();
+    } on Exception {
+      // The gallery could not open (for example, access denied on iOS).
+      setState(() => _failure = ProfileFailure.unknown);
+      return;
+    }
+    // null: the user closed the gallery without choosing.
+    if (bytes == null || !mounted) return;
+    await _run(() => ref.read(profileProvider.notifier).setAvatar(bytes!));
+  }
+
+  Future<void> _remove() =>
+      _run(() => ref.read(profileProvider.notifier).removeAvatar());
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await action();
+    } on ProfileFailure catch (failure) {
+      if (mounted) setState(() => _failure = failure);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        // Stack: draws its children on top of each other, here the progress
+        // indicator over the photo while it uploads.
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            ProfileAvatar(profile: widget.profile, radius: 48),
+            if (_busy) const CircularProgressIndicator(),
+          ],
+        ),
+        const SizedBox(height: 8),
+        // Wrap: like a Row, but moves buttons to a new line if they do not fit.
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.photo_library_outlined),
+              label: const Text('Cambiar foto'),
+              onPressed: _busy ? null : _change,
+            ),
+            if (widget.profile.avatarPath != null)
+              TextButton.icon(
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Quitar foto'),
+                onPressed: _busy ? null : _remove,
+              ),
+          ],
+        ),
+        if (_failure case final failure?)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              profileFailureMessage(failure),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
+import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
 import 'package:rumbo/features/profile/presentation/profile_failure_message.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
@@ -90,5 +94,91 @@ void main() {
 
     expect(auth.currentUser, isNull);
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  group('photo', () {
+    final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0]);
+
+    /// Replaces the system gallery: returns [photo], or null as if the user
+    /// closed the gallery.
+    Override gallery(Uint8List? photo) =>
+        avatarPickerProvider.overrideWithValue(() async => photo);
+
+    bool showsPhoto(WidgetTester tester) => tester
+        .widgetList<CircleAvatar>(find.byType(CircleAvatar))
+        .any((avatar) => avatar.backgroundImage != null);
+
+    testWidgets('uploads the chosen photo and shows it', (tester) async {
+      await pumpAppAt(
+        tester,
+        auth,
+        profiles: profiles,
+        location: '/profile',
+        overrides: [gallery(jpeg)],
+      );
+      expect(find.text('Quitar foto'), findsNothing);
+
+      await tester.tap(find.text('Cambiar foto'));
+      await tester.pumpAndSettle();
+
+      expect(profiles.uploaded, jpeg);
+      expect(showsPhoto(tester), isTrue);
+      expect(find.text('Quitar foto'), findsOneWidget);
+    });
+
+    testWidgets('does nothing when the gallery is closed', (tester) async {
+      await pumpAppAt(
+        tester,
+        auth,
+        profiles: profiles,
+        location: '/profile',
+        overrides: [gallery(null)],
+      );
+
+      await tester.tap(find.text('Cambiar foto'));
+      await tester.pumpAndSettle();
+
+      expect(profiles.uploaded, isNull);
+      expect(showsPhoto(tester), isFalse);
+    });
+
+    testWidgets('shows why the photo was not accepted', (tester) async {
+      await pumpAppAt(
+        tester,
+        auth,
+        profiles: profiles,
+        location: '/profile',
+        overrides: [gallery(jpeg)],
+      );
+      profiles.failure = ProfileFailure.unsupportedImage;
+
+      await tester.tap(find.text('Cambiar foto'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(profileFailureMessage(ProfileFailure.unsupportedImage)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('removes the photo', (tester) async {
+      await pumpAppAt(
+        tester,
+        auth,
+        profiles: profiles,
+        location: '/profile',
+        overrides: [gallery(jpeg)],
+      );
+      await tester.tap(find.text('Cambiar foto'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Quitar foto'));
+      await tester.pumpAndSettle();
+
+      expect(showsPhoto(tester), isFalse);
+      expect(find.text('Quitar foto'), findsNothing);
+      // Back to the initial of the name.
+      expect(find.text('A'), findsOneWidget);
+    });
   });
 }
