@@ -7,6 +7,9 @@ abstract final class AppRoutes {
   static const home = '/';
   static const profile = '/profile';
   static const newEvent = '/events/new';
+
+  /// The detail of an event.
+  static String event(String id) => '/events/$id';
   static const login = '/login';
   static const register = '/register';
   static const magicLink = '/magic-link';

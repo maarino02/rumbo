@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/my_events.dart';
@@ -113,6 +115,7 @@ class _EventTile extends StatelessWidget {
         ].join('\n'),
       ),
       isThreeLine: placeName != null,
+      onTap: () => context.go(AppRoutes.event(event.id)),
       trailing: isOrganizer
           ? Text(
               'Organizas tú',

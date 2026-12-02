@@ -4,6 +4,7 @@ import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/create_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
+import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
@@ -70,9 +71,7 @@ void main() {
     expect(find.byType(CreateEventScreen), findsOneWidget);
   });
 
-  testWidgets('creates an event and shows it on the home screen', (
-    tester,
-  ) async {
+  testWidgets('creates an event and opens it', (tester) async {
     await openForm(tester);
 
     await tester.enterText(_title, 'Cena');
@@ -92,6 +91,11 @@ void main() {
 
     expect(find.text('Quedada creada'), findsOneWidget);
     expect(find.byType(CreateEventScreen), findsNothing);
+    expect(find.byType(EventDetailScreen), findsOneWidget);
+    expect(currentLocation(tester).path, '/events/event-1');
+
+    // Back goes to the home screen, which already lists the new event.
+    await _tap(tester, find.byType(BackButton));
     expect(find.text('Cena'), findsOneWidget);
   });
 

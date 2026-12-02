@@ -4,6 +4,7 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final eventsRepositoryProvider = Provider<EventsRepository>(
@@ -86,6 +87,20 @@ class EventsRepository {
         .select(_eventColumns)
         .single();
     return Event.fromJson(row);
+  });
+
+  /// Changes the answer of a member and returns the member as saved.
+  ///
+  /// Only the user's own row can be changed, and only its `rsvp` column:
+  /// Row-Level Security and the column privilege enforce it.
+  Future<EventMember> setRsvp(String memberId, Rsvp rsvp) => _guard(() async {
+    final row = await _client
+        .from('event_members')
+        .update({'rsvp': rsvp.dbValue})
+        .eq('id', memberId)
+        .select(_memberColumns)
+        .single();
+    return EventMember.fromJson(row);
   });
 
   /// The database stores "no text" as NULL, never as an empty string.

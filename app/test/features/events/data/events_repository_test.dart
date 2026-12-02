@@ -7,6 +7,7 @@ import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = 'http://supabase.test';
@@ -141,6 +142,21 @@ void main() {
         'event_id': 'eq.$_eventId',
         'order': 'joined_at.asc.nullslast',
       });
+    });
+
+    test('changes the answer of a member by the id of its row', () async {
+      serve(
+        (request) async => _json(request, {..._memberRow, 'rsvp': 'not_going'}),
+      );
+
+      final member = await repository.setRsvp('member-1', Rsvp.notGoing);
+
+      expect(member.rsvp, Rsvp.notGoing);
+      final request = requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.url.path, '/rest/v1/event_members');
+      expect(request.url.queryParameters['id'], 'eq.member-1');
+      expect(jsonDecode(request.body), {'rsvp': 'not_going'});
     });
 
     test('translates a row the app cannot read into unknown', () {

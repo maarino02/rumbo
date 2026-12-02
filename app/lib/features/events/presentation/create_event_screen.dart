@@ -5,6 +5,7 @@ import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
+import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
@@ -130,8 +131,9 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
 
     setState(() => _submitting = true);
     final placeName = _placeName.text.trim();
+    final Event event;
     try {
-      await ref
+      event = await ref
           .read(eventsRepositoryProvider)
           .create(
             title: _title.text,
@@ -153,10 +155,12 @@ class _CreateEventScreenState extends ConsumerState<CreateEventScreen> {
     // The list on the home screen is fetched again with the new event.
     ref.invalidate(myEventsProvider);
     // The messenger belongs to the whole app, so the message stays visible
-    // on the home screen.
+    // on the next screen.
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Quedada creada')));
-    context.go(AppRoutes.home);
+    // go and not push: the form is replaced, so "back" from the event goes
+    // to the home screen and not to the form again.
+    context.go(AppRoutes.event(event.id));
   }
 
   @override

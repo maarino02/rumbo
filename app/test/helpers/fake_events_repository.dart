@@ -4,7 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/event_member.dart';
+import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/events/domain/rsvp.dart';
+import 'package:rumbo/features/profile/domain/profile.dart';
+
+import 'fake_profile_repository.dart';
 
 /// An event for tests. Dates in 2099 by default, so it is upcoming whatever
 /// day the tests run.
@@ -27,13 +33,32 @@ Event testEvent({
   );
 }
 
-/// An in-memory [EventsRepository]: the events of the signed-in user.
+/// A member for tests. By default, the signed-in user (Ana, `user-1`) as the
+/// organizer who is going.
+EventMember testMember({
+  String id = 'member-1',
+  Profile? profile,
+  MemberRole role = MemberRole.organizer,
+  Rsvp? rsvp = Rsvp.going,
+}) => EventMember(
+  id: id,
+  role: role,
+  rsvp: rsvp,
+  joinedAt: DateTime.utc(2026, 12, 2),
+  profile: profile ?? testProfile,
+);
+
+/// An in-memory [EventsRepository]: the events of the signed-in user and
+/// their members.
 class FakeEventsRepository extends Fake implements EventsRepository {
   FakeEventsRepository([Iterable<Event> events = const []])
     : events = [...events];
 
   /// What [fetchMyEvents] returns. Tests can change it between calls.
   List<Event> events;
+
+  /// The members of each event, by event id.
+  final members = <String, List<EventMember>>{};
 
   /// When set, the next calls throw it.
   EventFailure? failure;
@@ -50,6 +75,40 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     await pending?.future;
     if (failure case final failure?) throw failure;
     return [...events];
+  }
+
+  @override
+  Future<Event> fetchEvent(String id) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    return events.where((e) => e.id == id).firstOrNull ??
+        (throw EventFailure.notFound);
+  }
+
+  @override
+  Future<List<EventMember>> fetchMembers(String eventId) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    return [...?members[eventId]];
+  }
+
+  @override
+  Future<EventMember> setRsvp(String memberId, Rsvp rsvp) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    for (final list in members.values) {
+      final index = list.indexWhere((m) => m.id == memberId);
+      if (index == -1) continue;
+      final member = list[index];
+      return list[index] = EventMember(
+        id: member.id,
+        role: member.role,
+        rsvp: rsvp,
+        joinedAt: member.joinedAt,
+        profile: member.profile,
+      );
+    }
+    throw EventFailure.notFound;
   }
 
   /// The arguments of the last [create], as the screen sent them.
@@ -90,6 +149,8 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       place: place,
     );
     events.add(event);
+    // Like the trigger: the creator is the first member.
+    members[event.id] = [testMember(id: 'member-of-${event.id}')];
     return event;
   }
 }

@@ -12,6 +12,7 @@ import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/events/presentation/create_event_screen.dart';
+import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
@@ -51,9 +52,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: AppRoutes.profile.substring(1),
             builder: (context, state) => const ProfileScreen(),
           ),
+          // Before events/:id, which would otherwise take "new" as an id:
+          // routes are matched in order.
           GoRoute(
             path: AppRoutes.newEvent.substring(1),
             builder: (context, state) => const CreateEventScreen(),
+          ),
+          GoRoute(
+            path: 'events/:id',
+            builder: (context, state) =>
+                EventDetailScreen(eventId: state.pathParameters['id']!),
           ),
         ],
       ),
