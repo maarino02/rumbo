@@ -220,6 +220,8 @@ cannot be tricked with objects from another schema.
   the column privileges and come from their defaults (`auth.uid()` and
   `new_invite_code()`).
 - The organizer cannot leave their own event: they delete it instead.
+- The invitation functions can only be called by signed-in users, and never reveal
+  whether an event exists: guessing one of the 2^96 codes is not a practical attack.
 
 ## Real-time publication
 
@@ -242,8 +244,9 @@ voted in which event.
 | `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer` and answer `going`. |
 | `is_event_member(eid)`, `is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
 | `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
-| `event_preview(code)` | `security definer` function | Returns title, date and organizer name for an invitation code, so a non-member can see what they are invited to. |
-| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. |
+| `event_preview(code)` | `security definer` function | Returns title, dates, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
+| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
+| `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
 
 ## Scheduled jobs (pg_cron)
