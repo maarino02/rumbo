@@ -22,6 +22,13 @@ void main() {
       expect(redirect(signedIn: false, location: '/login'), isNull);
       expect(redirect(signedIn: false, location: '/register'), isNull);
     });
+
+    test('waits on the email link callback while the code is exchanged', () {
+      expect(
+        redirect(signedIn: false, location: '/auth-callback?code=abc'),
+        isNull,
+      );
+    });
   });
 
   group('signed in', () {
@@ -33,6 +40,7 @@ void main() {
     test('leaves the sign-in and sign-up screens for home', () {
       expect(redirect(signedIn: true, location: '/login'), '/');
       expect(redirect(signedIn: true, location: '/register'), '/');
+      expect(redirect(signedIn: true, location: '/auth-callback?code=a'), '/');
     });
 
     test('goes back to "from"', () {

@@ -25,13 +25,15 @@ User _user({String id = 'user-1', String email = 'ana@example.com'}) => User(
 Session _session(User user) =>
     Session(accessToken: 'token', tokenType: 'bearer', user: user);
 
+const _redirectUrl = 'rumbo://app/auth-callback';
+
 void main() {
   late MockGoTrueClient auth;
   late AuthRepository repository;
 
   setUp(() {
     auth = MockGoTrueClient();
-    repository = AuthRepository(auth);
+    repository = AuthRepository(auth, redirectUrl: _redirectUrl);
   });
 
   group('signUp', () {
@@ -41,11 +43,13 @@ void main() {
           email: any(named: 'email'),
           password: any(named: 'password'),
           data: any(named: 'data'),
+          emailRedirectTo: any(named: 'emailRedirectTo'),
         ),
       ).thenAnswer((_) async => response);
     }
 
-    test('sends the trimmed email and the display name as metadata', () async {
+    test('sends the trimmed email, the display name as metadata and the '
+        'redirect URL', () async {
       stubSignUp(AuthResponse(user: _user()));
 
       await repository.signUp(
@@ -59,6 +63,7 @@ void main() {
           email: 'ana@example.com',
           password: 'password123',
           data: {'display_name': 'Ana'},
+          emailRedirectTo: _redirectUrl,
         ),
       ).called(1);
     });
@@ -75,6 +80,26 @@ void main() {
       expect(result, SignUpResult.confirmationRequired);
     });
 
+    test('adds "from" to the redirect URL', () async {
+      stubSignUp(AuthResponse(user: _user()));
+
+      await repository.signUp(
+        email: 'ana@example.com',
+        password: 'password123',
+        displayName: 'Ana',
+        from: '/event/abc',
+      );
+
+      verify(
+        () => auth.signUp(
+          email: 'ana@example.com',
+          password: 'password123',
+          data: {'display_name': 'Ana'},
+          emailRedirectTo: 'rumbo://app/auth-callback?from=%2Fevent%2Fabc',
+        ),
+      ).called(1);
+    });
+
     test('is signed in when there is a session', () async {
       stubSignUp(AuthResponse(session: _session(_user())));
 
@@ -85,6 +110,75 @@ void main() {
       );
 
       expect(result, SignUpResult.signedIn);
+    });
+  });
+
+  group('magic link and resend', () {
+    When<Future<void>> stubMagicLink() => when(
+      () => auth.signInWithOtp(
+        email: any(named: 'email'),
+        shouldCreateUser: any(named: 'shouldCreateUser'),
+        emailRedirectTo: any(named: 'emailRedirectTo'),
+      ),
+    );
+
+    test('sends a link that cannot create accounts and keeps "from"', () async {
+      stubMagicLink().thenAnswer((_) async {});
+
+      await repository.sendMagicLink(
+        email: ' ana@example.com ',
+        from: '/event/abc',
+      );
+
+      verify(
+        () => auth.signInWithOtp(
+          email: 'ana@example.com',
+          shouldCreateUser: false,
+          emailRedirectTo: 'rumbo://app/auth-callback?from=%2Fevent%2Fabc',
+        ),
+      ).called(1);
+    });
+
+    test('succeeds for an email without an account, to not reveal it', () {
+      stubMagicLink().thenThrow(
+        const AuthApiException(
+          'Signups not allowed for otp',
+          code: 'otp_disabled',
+        ),
+      );
+
+      expect(repository.sendMagicLink(email: 'nadie@example.com'), completes);
+    });
+
+    test('reports any other error', () {
+      stubMagicLink().thenThrow(
+        const AuthApiException('', code: 'over_email_send_rate_limit'),
+      );
+
+      expect(
+        repository.sendMagicLink(email: 'ana@example.com'),
+        throwsA(AuthFailure.tooManyRequests),
+      );
+    });
+
+    test('sends the confirmation again with the same redirect', () async {
+      when(
+        () => auth.resend(
+          type: OtpType.signup,
+          email: any(named: 'email'),
+          emailRedirectTo: any(named: 'emailRedirectTo'),
+        ),
+      ).thenAnswer((_) async => ResendResponse());
+
+      await repository.resendConfirmation(email: 'ana@example.com ');
+
+      verify(
+        () => auth.resend(
+          type: OtpType.signup,
+          email: 'ana@example.com',
+          emailRedirectTo: _redirectUrl,
+        ),
+      ).called(1);
     });
   });
 
@@ -227,6 +321,56 @@ void main() {
         ..add(AuthState(AuthChangeEvent.signedIn, _session(_user())))
         ..addError(AuthRetryableFetchException())
         ..add(const AuthState(AuthChangeEvent.signedOut, null));
+    });
+  });
+
+  group('callbackFailures', () {
+    late StreamController<AuthState> events;
+
+    setUp(() {
+      events = StreamController<AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => events.stream);
+    });
+
+    tearDown(() => events.close());
+
+    test('reports a failed link exchange and ignores the rest', () {
+      expect(
+        repository.callbackFailures(),
+        emitsInOrder([AuthFailure.invalidLink, emitsDone]),
+      );
+
+      events
+        ..add(const AuthState(AuthChangeEvent.initialSession, null))
+        // Offline: Supabase retries, it says nothing about the link.
+        ..addError(AuthRetryableFetchException())
+        // What Supabase throws when the code verifier is missing.
+        ..addError(
+          const AuthException(
+            'Code verifier could not be found in local storage.',
+          ),
+        );
+      unawaited(events.close());
+    });
+  });
+
+  group('callbackUrlFailure', () {
+    AuthFailure? failureOf(String url) =>
+        AuthRepository.callbackUrlFailure(Uri.parse(url));
+
+    test('accepts a link with a code', () {
+      expect(failureOf('/auth-callback?code=abc'), isNull);
+    });
+
+    test('rejects an expired link and a link without a code', () {
+      expect(
+        failureOf(
+          '/auth-callback?error=access_denied&error_code=otp_expired'
+          '&error_description=Email+link+is+invalid+or+has+expired',
+        ),
+        AuthFailure.invalidLink,
+      );
+      expect(failureOf('/auth-callback'), AuthFailure.invalidLink);
     });
   });
 }

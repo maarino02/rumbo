@@ -8,6 +8,7 @@ void main() {
         () => AppConfig.validate(
           url: 'http://127.0.0.1:54321',
           publishableKey: 'sb_publishable_abc',
+          redirectUrlWeb: 'http://localhost:3000/auth-callback',
         ),
         returnsNormally,
       );
@@ -24,6 +25,18 @@ void main() {
         () => AppConfig.validate(
           url: 'https://example.supabase.co',
           publishableKey: 'sb_secret_abc',
+          redirectUrlWeb: 'http://localhost:3000/auth-callback',
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('fails without the web redirect URL', () {
+      expect(
+        () => AppConfig.validate(
+          url: 'http://127.0.0.1:54321',
+          publishableKey: 'sb_publishable_abc',
+          redirectUrlWeb: '',
         ),
         throwsStateError,
       );

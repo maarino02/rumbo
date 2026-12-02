@@ -106,6 +106,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               const SizedBox(height: 8),
               TextButton(
+                // The typed email goes as `extra`: kept in memory for the
+                // next screen, never in the URL (or the browser history).
+                onPressed: () => context.go(
+                  AppRoutes.withFrom(AppRoutes.magicLink, widget.from),
+                  extra: _email.text.trim(),
+                ),
+                child: const Text('Entrar con un enlace por correo'),
+              ),
+              TextButton(
                 onPressed: () => context.go(
                   AppRoutes.withFrom(AppRoutes.register, widget.from),
                 ),

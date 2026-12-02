@@ -8,6 +8,7 @@ import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:rumbo/features/auth/presentation/auth_validators.dart';
 import 'package:rumbo/features/auth/presentation/widgets/auth_error_message.dart';
 import 'package:rumbo/features/auth/presentation/widgets/auth_layout.dart';
+import 'package:rumbo/features/auth/presentation/widgets/check_email_view.dart';
 import 'package:rumbo/features/auth/presentation/widgets/password_field.dart';
 import 'package:rumbo/features/auth/presentation/widgets/submit_button.dart';
 
@@ -62,6 +63,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             email: _email.text,
             password: _password.text,
             displayName: _name.text,
+            from: widget.from,
           );
       if (mounted && result == SignUpResult.confirmationRequired) {
         setState(() => _sentTo = _email.text.trim());
@@ -81,7 +83,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     return AuthLayout(
       title: 'Crear una cuenta',
       child: switch (_sentTo) {
-        final email? => _CheckEmail(email: email, onContinue: _goToLogin),
+        // Also shown when the email already had an account: Supabase does
+        // not say so, to avoid revealing which emails are registered.
+        final email? => CheckEmailView(
+          message:
+              'Te hemos enviado un enlace a $email. Ábrelo en este '
+              'dispositivo para confirmar tu cuenta y entrar.',
+          onResend: () => ref
+              .read(authRepositoryProvider)
+              .resendConfirmation(email: email, from: widget.from),
+          onBack: _goToLogin,
+        ),
         null => _buildForm(),
       },
     );
@@ -143,46 +155,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Shown after signing up while the email is not confirmed.
-///
-/// Also shown when the email already had an account: Supabase does not say
-/// so, to avoid revealing which emails are registered.
-class _CheckEmail extends StatelessWidget {
-  const _CheckEmail({required this.email, required this.onContinue});
-
-  final String email;
-  final VoidCallback onContinue;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Icon(Icons.mark_email_read_outlined, size: 64),
-        const SizedBox(height: 16),
-        Text(
-          'Revisa tu correo',
-          style: textTheme.headlineSmall,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Te hemos enviado un enlace a $email. Ábrelo para confirmar tu '
-          'cuenta y después inicia sesión. Si no lo ves, mira en la carpeta '
-          'de spam.',
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 24),
-        FilledButton(
-          onPressed: onContinue,
-          child: const Text('Ir a iniciar sesión'),
-        ),
-      ],
     );
   }
 }

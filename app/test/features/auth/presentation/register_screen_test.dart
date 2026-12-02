@@ -60,6 +60,19 @@ void main() {
     expect(find.byType(LoginScreen), findsOneWidget);
   });
 
+  testWidgets('passes "from" and sends the confirmation again', (tester) async {
+    await pumpAppAt(tester, auth, location: '/register?from=%2Fevent%2Fabc');
+    await _fillAndSubmit(tester);
+    expect(auth.lastCall?['from'], '/event/abc');
+
+    await tester.tap(find.text('Volver a enviar'));
+    await tester.pumpAndSettle();
+
+    expect(auth.lastMethod, 'resendConfirmation');
+    expect(auth.lastCall, {'email': 'ana@example.com', 'from': '/event/abc'});
+    expect(find.text('Te lo hemos vuelto a enviar.'), findsOneWidget);
+  });
+
   testWidgets('goes home when no confirmation is needed', (tester) async {
     auth.signUpResult = SignUpResult.signedIn;
     await pumpAppAt(tester, auth, location: '/register');

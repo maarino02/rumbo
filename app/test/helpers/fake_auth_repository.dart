@@ -22,6 +22,7 @@ class FakeAuthRepository extends Fake implements AuthRepository {
 
   AuthUser? _user;
   final _changes = StreamController<AuthUser?>.broadcast();
+  final _linkFailures = StreamController<AuthFailure>.broadcast();
 
   /// When set, the next sign-in or sign-up throws it.
   AuthFailure? failure;
@@ -32,8 +33,15 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   /// When set, sign-in and sign-up wait for it, to see the form submitting.
   Completer<void>? pending;
 
-  /// The arguments of the last sign-in or sign-up.
+  /// The name and the arguments of the last call that sends something;
+  /// `from` only when there is one.
+  String? lastMethod;
   Map<String, String>? lastCall;
+
+  void _record(String method, Map<String, String> arguments, String? from) {
+    lastMethod = method;
+    lastCall = {...arguments, 'from': ?from};
+  }
 
   @override
   AuthUser? get currentUser => _user;
@@ -42,8 +50,14 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   Stream<AuthUser?> authStateChanges() => _changes.stream;
 
   @override
+  Stream<AuthFailure> callbackFailures() => _linkFailures.stream;
+
+  /// Simulates Supabase failing to exchange the code of an email link.
+  void failLink() => _linkFailures.add(AuthFailure.invalidLink);
+
+  @override
   Future<void> signIn({required String email, required String password}) async {
-    lastCall = {'email': email, 'password': password};
+    _record('signIn', {'email': email, 'password': password}, null);
     await pending?.future;
     if (failure case final failure?) throw failure;
     emit(testUser);
@@ -54,16 +68,30 @@ class FakeAuthRepository extends Fake implements AuthRepository {
     required String email,
     required String password,
     required String displayName,
+    String? from,
   }) async {
-    lastCall = {
+    _record('signUp', {
       'email': email,
       'password': password,
       'displayName': displayName,
-    };
+    }, from);
     await pending?.future;
     if (failure case final failure?) throw failure;
     if (signUpResult == SignUpResult.signedIn) emit(testUser);
     return signUpResult;
+  }
+
+  @override
+  Future<void> resendConfirmation({required String email, String? from}) async {
+    _record('resendConfirmation', {'email': email}, from);
+    if (failure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> sendMagicLink({required String email, String? from}) async {
+    _record('sendMagicLink', {'email': email}, from);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
   }
 
   @override
@@ -75,7 +103,10 @@ class FakeAuthRepository extends Fake implements AuthRepository {
     _changes.add(user);
   }
 
-  Future<void> close() => _changes.close();
+  Future<void> close() async {
+    await _changes.close();
+    await _linkFailures.close();
+  }
 }
 
 /// The whole app, as in main.dart, with [repository] instead of Supabase.
@@ -96,9 +127,21 @@ Future<void> pumpAppAt(
 }
 
 /// Navigates as if the user had typed [location] in the browser.
-Future<void> goTo(WidgetTester tester, String location) async {
+///
+/// With [settle] false it only draws a couple of frames: needed on screens
+/// with an animation that never ends, like a progress indicator.
+Future<void> goTo(
+  WidgetTester tester,
+  String location, {
+  bool settle = true,
+}) async {
   _router(tester).go(location);
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump();
+  }
 }
 
 /// The current location, including the query (for example `from`).
