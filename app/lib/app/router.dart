@@ -1,6 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:rumbo/app/auth_redirect.dart';
+import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/presentation/not_found_screen.dart';
+import 'package:rumbo/features/auth/data/auth_repository.dart';
+import 'package:rumbo/features/auth/domain/auth_user.dart';
+import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/auth/presentation/login_screen.dart';
+import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 
 /// Navigation of the app: maps each URL path to a screen.
@@ -9,12 +17,43 @@ import 'package:rumbo/features/home/presentation/home_screen.dart';
 /// providers (for example the session, to redirect to sign-in) and so that
 /// every test gets a fresh router from its own ProviderScope.
 final routerProvider = Provider<GoRouter>((ref) {
+  // The session as a Listenable the router can observe. It starts with the
+  // user restored by Supabase.initialize in main.dart (known synchronously),
+  // so there is no loading state; the stream then brings every change.
+  // ValueNotifier only notifies when the value changes (AuthUser has ==).
+  final session = ValueNotifier<AuthUser?>(
+    ref.watch(authRepositoryProvider).currentUser,
+  );
+  // ref.listen, not ref.watch: watching would build a new GoRouter on every
+  // sign-in and sign-out, losing the navigation history.
+  ref.listen(authStateProvider, (_, next) {
+    if (next case AsyncData(:final value)) session.value = value;
+  });
+
   final router = GoRouter(
+    // Runs redirect again whenever the session changes.
+    refreshListenable: session,
+    redirect: (context, state) =>
+        authRedirect(signedIn: session.value != null, location: state.uri),
     routes: [
-      GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: AppRoutes.home,
+        builder: (context, state) => const HomeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        builder: (context, state) => const RegisterScreen(),
+      ),
     ],
     errorBuilder: (context, state) => const NotFoundScreen(),
   );
-  ref.onDispose(router.dispose);
+  ref.onDispose(() {
+    router.dispose();
+    session.dispose();
+  });
   return router;
 });
