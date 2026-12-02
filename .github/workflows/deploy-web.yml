@@ -47,6 +47,9 @@ jobs:
       # GitHub Pages has no rewrite rules: unknown paths such as /rumbo/event/abc are
       # answered with 404.html. Serving the app there lets the router handle the URL.
       - run: cp build/web/index.html build/web/404.html
+      # Invitation links point to /invite/: a real page there answers 200 instead of
+      # 404, which link previews and some apps treat as a broken link.
+      - run: mkdir -p build/web/invite && cp build/web/index.html build/web/invite/index.html
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: app/build/web

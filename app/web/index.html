@@ -16,9 +16,43 @@
   -->
   <base href="$FLUTTER_BASE_HREF">
 
+  <!--
+    Invitation links (.../invite/?code=...) on Android: hand over to the app at
+    once, before the web app starts downloading. Chrome opens an app from a
+    page only shortly after a user gesture, here the tap on the link.
+    The intent:// URL becomes rumbo://app/invite?code=... for the app. If the
+    app is not installed, Chrome loads browser_fallback_url instead: this same
+    page with web=1, which stops the script and shows the web app.
+    Not on iOS: Safari would show an error to anyone without the app, so the
+    page offers an "Abrir en la app" button there.
+  -->
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var code = params.get('code');
+      if (!/\/invite\/?$/.test(location.pathname) || !code ||
+          params.has('web') || !/Android/i.test(navigator.userAgent)) {
+        return;
+      }
+      params.set('web', '1');
+      var fallback = location.origin + location.pathname + '?' + params;
+      location.replace(
+        'intent://app/invite?code=' + encodeURIComponent(code) +
+        '#Intent;scheme=rumbo;package=io.github.maarino02.rumbo;' +
+        'S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end'
+      );
+    })();
+  </script>
+
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Quedadas con amigos y llegada en tiempo real, con privacidad por diseño.">
+
+  <!-- Preview of shared links (WhatsApp, Telegram...). og:image is still to come. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rumbo">
+  <meta property="og:title" content="Rumbo">
+  <meta property="og:description" content="Quedadas con amigos: quién va y quién está de camino.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
