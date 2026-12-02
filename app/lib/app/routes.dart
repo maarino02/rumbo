@@ -5,6 +5,7 @@
 /// extended: it is only a namespace for the constants.
 abstract final class AppRoutes {
   static const home = '/';
+  static const profile = '/profile';
   static const login = '/login';
   static const register = '/register';
   static const magicLink = '/magic-link';

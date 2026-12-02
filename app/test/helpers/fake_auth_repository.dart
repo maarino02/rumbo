@@ -9,6 +9,9 @@ import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
+import 'package:rumbo/features/profile/data/profile_repository.dart';
+
+import 'fake_profile_repository.dart';
 
 const testUser = AuthUser(id: 'user-1', email: 'ana@example.com');
 
@@ -109,9 +112,17 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   }
 }
 
-/// The whole app, as in main.dart, with [repository] instead of Supabase.
-ProviderScope appWith(FakeAuthRepository repository) => ProviderScope(
-  overrides: [authRepositoryProvider.overrideWithValue(repository)],
+/// The whole app, as in main.dart, with fakes instead of Supabase.
+ProviderScope appWith(
+  FakeAuthRepository repository, {
+  FakeProfileRepository? profiles,
+}) => ProviderScope(
+  overrides: [
+    authRepositoryProvider.overrideWithValue(repository),
+    profileRepositoryProvider.overrideWithValue(
+      profiles ?? FakeProfileRepository(),
+    ),
+  ],
   child: const RumboApp(),
 );
 
@@ -121,8 +132,9 @@ Future<void> pumpAppAt(
   WidgetTester tester,
   FakeAuthRepository repository, {
   String location = '/',
+  FakeProfileRepository? profiles,
 }) async {
-  await tester.pumpWidget(appWith(repository));
+  await tester.pumpWidget(appWith(repository, profiles: profiles));
   await goTo(tester, location);
 }
 
