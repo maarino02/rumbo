@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/app/routes.dart';
 
 /// Shown when the URL does not match any route, for example a mistyped or
 /// outdated link opened in the browser.
@@ -19,7 +20,7 @@ class NotFoundScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: () => context.go('/'),
+              onPressed: () => context.go(AppRoutes.home),
               child: const Text('Volver al inicio'),
             ),
           ],

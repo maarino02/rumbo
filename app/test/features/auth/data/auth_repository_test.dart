@@ -1,0 +1,232 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:rumbo/features/auth/data/auth_repository.dart';
+import 'package:rumbo/features/auth/domain/auth_failure.dart';
+import 'package:rumbo/features/auth/domain/auth_user.dart';
+import 'package:rumbo/features/auth/domain/sign_up_result.dart';
+// Supabase has its own AuthUser class; this file uses the app's.
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
+
+// A fake GoTrueClient: every method returns what each test says with `when`,
+// and `verify` checks how it was called. No network involved.
+class MockGoTrueClient extends Mock implements GoTrueClient {}
+
+User _user({String id = 'user-1', String email = 'ana@example.com'}) => User(
+  id: id,
+  email: email,
+  appMetadata: const {},
+  userMetadata: const {},
+  aud: 'authenticated',
+  createdAt: '2026-12-02T10:00:00Z',
+);
+
+Session _session(User user) =>
+    Session(accessToken: 'token', tokenType: 'bearer', user: user);
+
+void main() {
+  late MockGoTrueClient auth;
+  late AuthRepository repository;
+
+  setUp(() {
+    auth = MockGoTrueClient();
+    repository = AuthRepository(auth);
+  });
+
+  group('signUp', () {
+    void stubSignUp(AuthResponse response) {
+      when(
+        () => auth.signUp(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+          data: any(named: 'data'),
+        ),
+      ).thenAnswer((_) async => response);
+    }
+
+    test('sends the trimmed email and the display name as metadata', () async {
+      stubSignUp(AuthResponse(user: _user()));
+
+      await repository.signUp(
+        email: ' ana@example.com ',
+        password: 'password123',
+        displayName: ' Ana ',
+      );
+
+      verify(
+        () => auth.signUp(
+          email: 'ana@example.com',
+          password: 'password123',
+          data: {'display_name': 'Ana'},
+        ),
+      ).called(1);
+    });
+
+    test('requires confirmation when there is no session', () async {
+      stubSignUp(AuthResponse(user: _user()));
+
+      final result = await repository.signUp(
+        email: 'ana@example.com',
+        password: 'password123',
+        displayName: 'Ana',
+      );
+
+      expect(result, SignUpResult.confirmationRequired);
+    });
+
+    test('is signed in when there is a session', () async {
+      stubSignUp(AuthResponse(session: _session(_user())));
+
+      final result = await repository.signUp(
+        email: 'ana@example.com',
+        password: 'password123',
+        displayName: 'Ana',
+      );
+
+      expect(result, SignUpResult.signedIn);
+    });
+  });
+
+  group('signIn', () {
+    test('signs in with the trimmed email', () async {
+      when(
+        () => auth.signInWithPassword(
+          email: any(named: 'email'),
+          password: any(named: 'password'),
+        ),
+      ).thenAnswer((_) async => AuthResponse(session: _session(_user())));
+
+      await repository.signIn(
+        email: 'ana@example.com ',
+        password: 'password123',
+      );
+
+      verify(
+        () => auth.signInWithPassword(
+          email: 'ana@example.com',
+          password: 'password123',
+        ),
+      ).called(1);
+    });
+
+    // One test per Supabase error, generated from this table.
+    final failures = <String, (AuthException, AuthFailure)>{
+      'invalid_credentials': (
+        const AuthApiException('', code: 'invalid_credentials'),
+        AuthFailure.invalidCredentials,
+      ),
+      'email_not_confirmed': (
+        const AuthApiException('', code: 'email_not_confirmed'),
+        AuthFailure.emailNotConfirmed,
+      ),
+      'user_already_exists': (
+        const AuthApiException('', code: 'user_already_exists'),
+        AuthFailure.userAlreadyExists,
+      ),
+      'weak_password': (
+        const AuthApiException('', code: 'weak_password'),
+        AuthFailure.weakPassword,
+      ),
+      'email_address_invalid': (
+        const AuthApiException('', code: 'email_address_invalid'),
+        AuthFailure.invalidEmail,
+      ),
+      'over_request_rate_limit': (
+        const AuthApiException('', code: 'over_request_rate_limit'),
+        AuthFailure.tooManyRequests,
+      ),
+      'a network error': (AuthRetryableFetchException(), AuthFailure.network),
+      'an unknown code': (
+        const AuthApiException('', code: 'something_new'),
+        AuthFailure.unknown,
+      ),
+    };
+
+    for (final MapEntry(key: name, value: (error, failure))
+        in failures.entries) {
+      test('translates $name into AuthFailure.${failure.name}', () {
+        when(
+          () => auth.signInWithPassword(
+            email: any(named: 'email'),
+            password: any(named: 'password'),
+          ),
+        ).thenThrow(error);
+
+        expect(
+          repository.signIn(email: 'ana@example.com', password: 'wrong'),
+          throwsA(failure),
+        );
+      });
+    }
+  });
+
+  test('signOut signs out of Supabase', () async {
+    when(() => auth.signOut()).thenAnswer((_) async {});
+
+    await repository.signOut();
+
+    verify(() => auth.signOut()).called(1);
+  });
+
+  test('signOut does not fail when the server cannot be reached', () async {
+    // Supabase has already removed the local session when this happens.
+    when(() => auth.signOut()).thenThrow(AuthRetryableFetchException());
+
+    await expectLater(repository.signOut(), completes);
+  });
+
+  test('currentUser translates the Supabase user', () {
+    when(() => auth.currentUser).thenReturn(_user());
+
+    expect(
+      repository.currentUser,
+      const AuthUser(id: 'user-1', email: 'ana@example.com'),
+    );
+  });
+
+  group('authStateChanges', () {
+    late StreamController<AuthState> events;
+
+    setUp(() {
+      events = StreamController<AuthState>();
+      when(() => auth.onAuthStateChange).thenAnswer((_) => events.stream);
+    });
+
+    tearDown(() => events.close());
+
+    test('emits the user on each change and skips repeated users', () {
+      final user = _user();
+      expect(
+        repository.authStateChanges(),
+        emitsInOrder([
+          null,
+          const AuthUser(id: 'user-1', email: 'ana@example.com'),
+          null,
+        ]),
+      );
+
+      events
+        ..add(const AuthState(AuthChangeEvent.initialSession, null))
+        ..add(AuthState(AuthChangeEvent.signedIn, _session(user)))
+        // A token refresh: same user, nothing new to emit.
+        ..add(AuthState(AuthChangeEvent.tokenRefreshed, _session(user)))
+        ..add(const AuthState(AuthChangeEvent.signedOut, null));
+    });
+
+    test('drops Supabase errors and keeps the session', () {
+      expect(
+        repository.authStateChanges(),
+        emitsInOrder([
+          const AuthUser(id: 'user-1', email: 'ana@example.com'),
+          null,
+        ]),
+      );
+
+      events
+        ..add(AuthState(AuthChangeEvent.signedIn, _session(_user())))
+        ..addError(AuthRetryableFetchException())
+        ..add(const AuthState(AuthChangeEvent.signedOut, null));
+    });
+  });
+}

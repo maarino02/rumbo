@@ -1,0 +1,110 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:rumbo/app/app.dart';
+import 'package:rumbo/app/router.dart';
+import 'package:rumbo/features/auth/data/auth_repository.dart';
+import 'package:rumbo/features/auth/domain/auth_failure.dart';
+import 'package:rumbo/features/auth/domain/auth_user.dart';
+import 'package:rumbo/features/auth/domain/sign_up_result.dart';
+
+const testUser = AuthUser(id: 'user-1', email: 'ana@example.com');
+
+/// An in-memory [AuthRepository] for widget tests: starts with [user], lets
+/// the test sign in and out with [emit], and records what the screens send.
+///
+/// `Fake` (from the test package) throws for any member not written here, so a test
+/// that calls something unexpected fails loudly.
+class FakeAuthRepository extends Fake implements AuthRepository {
+  FakeAuthRepository({this._user});
+
+  AuthUser? _user;
+  final _changes = StreamController<AuthUser?>.broadcast();
+
+  /// When set, the next sign-in or sign-up throws it.
+  AuthFailure? failure;
+
+  /// What sign-up returns; [SignUpResult.signedIn] also starts the session.
+  SignUpResult signUpResult = SignUpResult.confirmationRequired;
+
+  /// When set, sign-in and sign-up wait for it, to see the form submitting.
+  Completer<void>? pending;
+
+  /// The arguments of the last sign-in or sign-up.
+  Map<String, String>? lastCall;
+
+  @override
+  AuthUser? get currentUser => _user;
+
+  @override
+  Stream<AuthUser?> authStateChanges() => _changes.stream;
+
+  @override
+  Future<void> signIn({required String email, required String password}) async {
+    lastCall = {'email': email, 'password': password};
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    emit(testUser);
+  }
+
+  @override
+  Future<SignUpResult> signUp({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    lastCall = {
+      'email': email,
+      'password': password,
+      'displayName': displayName,
+    };
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    if (signUpResult == SignUpResult.signedIn) emit(testUser);
+    return signUpResult;
+  }
+
+  @override
+  Future<void> signOut() async => emit(null);
+
+  /// Simulates a sign-in (a user) or a sign-out (`null`).
+  void emit(AuthUser? user) {
+    _user = user;
+    _changes.add(user);
+  }
+
+  Future<void> close() => _changes.close();
+}
+
+/// The whole app, as in main.dart, with [repository] instead of Supabase.
+ProviderScope appWith(FakeAuthRepository repository) => ProviderScope(
+  overrides: [authRepositoryProvider.overrideWithValue(repository)],
+  child: const RumboApp(),
+);
+
+/// Starts the app with [repository] and opens [location], as if the user had
+/// typed it in the browser.
+Future<void> pumpAppAt(
+  WidgetTester tester,
+  FakeAuthRepository repository, {
+  String location = '/',
+}) async {
+  await tester.pumpWidget(appWith(repository));
+  await goTo(tester, location);
+}
+
+/// Navigates as if the user had typed [location] in the browser.
+Future<void> goTo(WidgetTester tester, String location) async {
+  _router(tester).go(location);
+  await tester.pumpAndSettle();
+}
+
+/// The current location, including the query (for example `from`).
+Uri currentLocation(WidgetTester tester) =>
+    _router(tester).routerDelegate.currentConfiguration.uri;
+
+GoRouter _router(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(RumboApp)))
+        .read(routerProvider);
