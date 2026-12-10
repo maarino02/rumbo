@@ -1,0 +1,271 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/core/clock_provider.dart';
+import 'package:rumbo/features/events/domain/member_role.dart';
+import 'package:rumbo/features/places/domain/place.dart';
+import 'package:rumbo/features/polls/domain/poll.dart';
+import 'package:rumbo/features/polls/domain/poll_choice.dart';
+import 'package:rumbo/features/polls/domain/poll_failure.dart';
+import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/presentation/poll_failure_message.dart';
+import 'package:rumbo/features/profile/domain/profile.dart';
+
+import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_events_repository.dart';
+import '../../../helpers/fake_polls_repository.dart';
+
+final _luis = Profile(
+  id: 'user-2',
+  displayName: 'Luis',
+  updatedAt: DateTime.utc(2026, 12, 2),
+);
+
+/// The checkbox of the option whose text contains [text].
+Finder _option(String text) => find.ancestor(
+  of: find.textContaining(text),
+  matching: find.byType(CheckboxListTile),
+);
+
+bool? _checked(WidgetTester tester, String text) =>
+    tester.widget<CheckboxListTile>(_option(text)).value;
+
+bool _enabled(WidgetTester tester, String text) =>
+    tester.widget<CheckboxListTile>(_option(text)).onChanged != null;
+
+void main() {
+  late FakeAuthRepository auth;
+  late FakeEventsRepository events;
+  late FakePollsRepository polls;
+
+  setUp(() {
+    auth = FakeAuthRepository(user: testUser);
+    // Without a date: the poll is deciding it.
+    events = FakeEventsRepository([testEvent(undated: true)]);
+    events.members['event-1'] = [
+      testMember(),
+      testMember(
+        id: 'member-2',
+        profile: _luis,
+        role: MemberRole.attendee,
+        rsvp: null,
+      ),
+    ];
+    polls = FakePollsRepository();
+    polls.polls['event-1'] = [testDatePoll()];
+  });
+  tearDown(() => auth.close());
+
+  Future<void> openEvent(
+    WidgetTester tester, {
+    DateTime Function()? clock,
+  }) async {
+    // Tall enough for the whole detail: the list only builds what it shows.
+    tester.view.physicalSize = const Size(1080, 3200);
+    addTearDown(tester.view.resetPhysicalSize);
+    await pumpAppAt(
+      tester,
+      auth,
+      events: events,
+      polls: polls,
+      location: '/events/event-1',
+      overrides: [if (clock != null) clockProvider.overrideWithValue(clock)],
+    );
+  }
+
+  testWidgets('shows the options, their votes and mine', (tester) async {
+    await openEvent(tester);
+
+    expect(find.text('Votaciones'), findsOneWidget);
+    expect(find.text('¿Qué día quedamos?'), findsOneWidget);
+    expect(find.textContaining('Cierra el '), findsOneWidget);
+    // 2099-01-15 is a Thursday and 2099-01-16 a Friday.
+    expect(_option('jue, 15 ene 2099'), findsOneWidget);
+    expect(_option('vie, 16 ene 2099'), findsOneWidget);
+    expect(find.text('1 voto'), findsOneWidget);
+    expect(find.text('0 votos'), findsOneWidget);
+    // Luis voted the first one, Ana (the user) none.
+    expect(_checked(tester, 'jue, 15 ene'), isFalse);
+    expect(
+      find.descendant(of: _option('jue, 15 ene'), matching: find.text('L')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the header says the date is being voted', (tester) async {
+    await openEvent(tester);
+
+    expect(find.text('Fecha en votación'), findsOneWidget);
+    expect(find.text('Fecha por decidir'), findsNothing);
+  });
+
+  testWidgets('the header says the place is being voted', (tester) async {
+    polls.polls['event-1'] = [
+      Poll(
+        id: 'poll-2',
+        eventId: 'event-1',
+        kind: PollKind.place,
+        closesAt: DateTime.utc(2099, 1, 10, 19),
+        options: [
+          PollOption(
+            id: 'option-1',
+            position: 1,
+            choice: const PlaceChoice(
+              Place(latitude: 40.4155, longitude: -3.7074),
+            ),
+            votes: const [],
+          ),
+          PollOption(
+            id: 'option-2',
+            position: 2,
+            choice: const PlaceChoice(Place(name: 'Casa de Ana')),
+            votes: const [],
+          ),
+        ],
+      ),
+    ];
+    await openEvent(tester);
+
+    expect(find.text('Sitio en votación'), findsOneWidget);
+    expect(find.text('¿Dónde quedamos?'), findsOneWidget);
+    // A point without a name, with its pin; a name alone has none.
+    expect(_option('Punto en el mapa'), findsOneWidget);
+    // The tile merges the labels of its children into one.
+    expect(
+      find.bySemanticsLabel(RegExp('Con punto en el mapa')),
+      findsOneWidget,
+    );
+    expect(_option('Casa de Ana'), findsOneWidget);
+  });
+
+  testWidgets('voting and taking it back update the count', (tester) async {
+    await openEvent(tester);
+
+    await tester.tap(_option('vie, 16 ene'));
+    await tester.pumpAndSettle();
+
+    expect(_checked(tester, 'vie, 16 ene'), isTrue);
+    expect(find.text('1 voto'), findsNWidgets(2));
+
+    await tester.tap(_option('vie, 16 ene'));
+    await tester.pumpAndSettle();
+
+    expect(_checked(tester, 'vie, 16 ene'), isFalse);
+    expect(find.text('0 votos'), findsOneWidget);
+    expect(polls.polls['event-1']!.single.options.last.votes, isEmpty);
+  });
+
+  testWidgets('only the option being saved is disabled', (tester) async {
+    polls.pending = Completer();
+    await openEvent(tester);
+
+    await tester.tap(_option('vie, 16 ene'));
+    await tester.pump();
+
+    expect(_enabled(tester, 'vie, 16 ene'), isFalse);
+    expect(_enabled(tester, 'jue, 15 ene'), isTrue);
+
+    polls.pending!.complete();
+    await tester.pumpAndSettle();
+
+    expect(_enabled(tester, 'vie, 16 ene'), isTrue);
+    expect(_checked(tester, 'vie, 16 ene'), isTrue);
+  });
+
+  testWidgets('a poll closed meanwhile shows why and loads again', (
+    tester,
+  ) async {
+    await openEvent(tester);
+    final fetches = polls.fetches;
+    polls.failure = PollFailure.closed;
+
+    await tester.tap(_option('vie, 16 ene'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(pollFailureMessage(PollFailure.closed)), findsOneWidget);
+    expect(_checked(tester, 'vie, 16 ene'), isFalse);
+    expect(polls.fetches, greaterThan(fetches));
+  });
+
+  testWidgets('a closed poll shows the winner and takes no votes', (
+    tester,
+  ) async {
+    events.events = [testEvent()];
+    polls.polls['event-1'] = [
+      testDatePoll(
+        closedAt: DateTime.utc(2099, 1, 10, 19),
+        winningOptionId: 'poll-1-option-1',
+      ),
+    ];
+    await openEvent(tester);
+
+    expect(find.text('Cerrada'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('Ganadora · 1 voto'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    // The event has its date: no "en votación".
+    expect(find.text('Fecha en votación'), findsNothing);
+  });
+
+  testWidgets('a closed poll without votes says so', (tester) async {
+    polls.polls['event-1'] = [
+      testDatePoll(closedAt: DateTime.utc(2099, 1, 10, 19), firstVotes: []),
+    ];
+    await openEvent(tester);
+
+    expect(
+      find.text('Nadie votó: la quedada sigue sin fecha.'),
+      findsOneWidget,
+    );
+    expect(find.text('Fecha por decidir'), findsOneWidget);
+  });
+
+  testWidgets('open polls go before closed ones', (tester) async {
+    polls.polls['event-1'] = [
+      testDatePoll(id: 'old', closedAt: DateTime.utc(2099, 1, 1)),
+      testDatePoll(id: 'new'),
+    ];
+    await openEvent(tester);
+
+    final statuses = tester
+        .widgetList<Text>(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Text &&
+                (w.data == 'Cerrada' || (w.data ?? '').startsWith('Cierra')),
+          ),
+        )
+        .map((text) => text.data);
+    expect(statuses.first, startsWith('Cierra el '));
+    expect(statuses.last, 'Cerrada');
+  });
+
+  testWidgets('without polls there is no section', (tester) async {
+    polls.polls.clear();
+    await openEvent(tester);
+
+    expect(find.text('Votaciones'), findsNothing);
+    expect(find.text('Fecha por decidir'), findsOneWidget);
+  });
+
+  testWidgets('when its time comes, the poll stops taking votes', (
+    tester,
+  ) async {
+    final closesAt = DateTime.utc(2099, 1, 10, 19);
+    var now = closesAt.subtract(const Duration(minutes: 1));
+    polls.polls['event-1'] = [testDatePoll(closesAt: closesAt)];
+    await openEvent(tester, clock: () => now);
+
+    expect(_enabled(tester, 'vie, 16 ene'), isTrue);
+
+    now = closesAt;
+    // The timer of the card fires at the closing time.
+    await tester.pump(const Duration(minutes: 1));
+
+    expect(_enabled(tester, 'vie, 16 ene'), isFalse);
+    expect(find.text('Cerrando…'), findsOneWidget);
+    // Still deciding until the job closes it.
+    expect(find.text('Fecha en votación'), findsOneWidget);
+  });
+}
