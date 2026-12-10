@@ -63,12 +63,15 @@ erDiagram
     }
     POLL_OPTIONS {
         uuid id PK
-        uuid poll_id FK
+        uuid poll_id FK "with kind, to polls (id, kind)"
+        text kind "date | place, same as the poll"
+        smallint position "1-10, order and tie-break"
         timestamptz starts_at "date polls"
         timestamptz ends_at "date polls"
         text place_name "place polls"
         float8 place_lat "place polls"
         float8 place_lng "place polls"
+        timestamptz created_at
     }
     POLL_VOTES {
         uuid id PK
@@ -109,8 +112,8 @@ erDiagram
 | `profiles` | Public data of a user. | One row per `auth.users` row, created by a trigger on sign-up. Supabase owns `auth.users`; the app never writes to it directly. |
 | `events` | A meetup. | Date and place can be empty while a poll decides them. `invite_code` is a random token used in the invitation link. |
 | `event_members` | Who belongs to an event. | The central table: being a member is what grants access to everything else in the event. Holds the role and the attendance answer. |
-| `polls` | A date or place vote. | At most one open poll of each kind per event. |
-| `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. |
+| `polls` | A date or place vote. | At most one open poll of each kind per event, and only for what the event does not have yet. Closed by a job or by its organizer; the winner is copied to the event. |
+| `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. They cannot change once created: that would change the meaning of the votes. |
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. |
 | `messages` | Event chat. | Ordered by `id`. |
@@ -131,8 +134,13 @@ erDiagram
 | `event_members` | `UNIQUE (event_id, user_id)` | A user is a member of an event at most once. |
 | `event_members` | `CHECK (role IN ('organizer', 'attendee'))` and `CHECK (rsvp IN ('going', 'not_going', 'maybe'))` | Valid values even when writing outside the app. |
 | `polls` | `CHECK (kind IN ('date', 'place'))` | Valid poll kinds. |
-| `polls` | Unique partial index on `(event_id, kind) WHERE closed_at IS NULL` | One open poll of each kind per event. |
-| `poll_options` | `CHECK (ends_at > starts_at)` when both are set | Valid date options. |
+| `polls` | Unique partial index on `(event_id, kind) WHERE closed_at IS NULL` | One open poll of each kind per event. A poll whose time is up still counts until the job closes it. |
+| `polls` | `CHECK (winning_option_id IS NULL OR closed_at IS NOT NULL)` | Only a closed poll has a winner. |
+| `polls` | `FOREIGN KEY (winning_option_id, id) REFERENCES poll_options (id, poll_id)` | The winner is one of the poll's own options. |
+| `poll_options` | `FOREIGN KEY (poll_id, kind) REFERENCES polls (id, kind)` | Every option has the kind of its poll. A `CHECK` cannot read another table, so `kind` is copied and kept equal by this key. |
+| `poll_options` | `CHECK` on `kind`: dates and no place, or a name or a point and no dates | A date option has a start and an end; a place option has a name, a point or both. |
+| `poll_options` | `CHECK (ends_at > starts_at)`, plus the place rules of `events` | Valid date and place options. |
+| `poll_options` | `UNIQUE (poll_id, position)`, `CHECK (position BETWEEN 1 AND 10)` | A fixed order, which also breaks ties between place options. |
 | `poll_votes` | `UNIQUE (option_id, user_id)` | One vote per member and option. |
 | `live_locations` | `UNIQUE (event_id, user_id)` | Only one position per member and event: history is impossible by design. Updates are upserts on this key. |
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0` | Valid positions. |
@@ -155,6 +163,7 @@ for the queries the app and the policies run most often:
 | `events (ends_at)` | The job that deletes positions after the location window. |
 | `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
 | `poll_options (poll_id)` | Loading the options of a poll. |
+| `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
 | `messages (event_id, id)` | Loading the latest messages of an event. |
 | `push_tokens (user_id)` | Sending a notification to a user. |
 
@@ -203,7 +212,8 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `profiles` | Myself, or someone I share an event with | Trigger on sign-up | Myself | Cascade from `auth.users` |
 | `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me | Organizer | Organizer |
 | `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Attendees only: myself (leave) or the organizer (remove) |
-| `polls`, `poll_options` | Members | Organizer | Organizer, while open | Organizer |
+| `polls` | Members | Organizer, closing in the future, only for what the event lacks | — (closed by a function) | Organizer |
+| `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
 | `messages` | Members | Myself, as a member | — | Myself |
@@ -223,6 +233,12 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
   the column privileges and come from their defaults (`auth.uid()` and
   `new_invite_code()`).
 - The organizer cannot leave their own event: they delete it instead.
+- A poll is open while `closed_at IS NULL AND closes_at > now()`: the closing time holds
+  to the second even if the job that sets `closed_at` runs up to a minute later. Voting
+  goes through `private.can_vote(option_id)`, which checks membership and this condition
+  in one query.
+- Polls are created with `create_poll()`, which runs as the caller: the policies above
+  still apply to it.
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
   `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
   of `AND`/`OR`, and a failing cast would break every read of the bucket.
@@ -255,18 +271,30 @@ voted in which event.
 | `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
 | `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
+| `private.can_vote(oid)` | `security definer` helper | Whether the caller is a member of the event of the option and its poll is open. Used by the policies of `poll_votes`. |
+| `delete_votes_of_former_member()` | Trigger on `event_members` delete | Someone who leaves an event, or is removed from it, takes back their votes in its polls that are not closed. Closed polls keep their votes. |
+| `create_poll(eid, kind, closes_at, options)` | `security invoker` function | Creates a poll with 2 to 10 options (a JSON array, in order) in one transaction. Raises `22023` for a wrong number of options. |
+| `private.close_poll(pid)` | `security definer` function | Picks the winner (most votes; on a tie, the earliest date or the first place option; no votes, no winner), marks the poll as closed and copies the winner to the event. Locks the poll row, so closing twice at once is harmless; a closed poll is left as it is. |
+| `private.close_expired_polls()` | Function run by the job | Closes every poll whose time is up and returns how many. |
+| `close_poll_now(pid)` | `security definer` function | "Close now" for the organizer. Raises `P0002` whether the poll does not exist or the caller is not its organizer; a closed poll is left as it is. |
+| `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
 
-`event_preview`, `join_event` and `regenerate_invite_code` stay in `public` on purpose:
-they are the API for invitations, so signed-in users call them as RPCs. Supabase's
-Security Advisor flags them ("Signed-In Users Can Execute SECURITY DEFINER Function"),
-and that warning is expected: each one checks the caller itself.
+`event_preview`, `join_event`, `regenerate_invite_code` and `close_poll_now` stay in
+`public` on purpose: they are the API for invitations and polls, so signed-in users call
+them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
+SECURITY DEFINER Function"), and that warning is expected: each one checks the caller
+itself. `create_poll` runs as the caller, so it is not flagged.
 
 ## Scheduled jobs (pg_cron)
 
 | Schedule | Job |
 |---|---|
-| Every minute | Delete `live_locations` rows whose event window has ended. |
-| Every minute | Close expired polls: set `closed_at`, pick the winning option and copy the date or the place to the event. |
+| Every minute (`close-expired-polls`) | Close expired polls with `private.close_expired_polls()`: pick the winning option, set `closed_at` and copy the date or the place to the event. |
+| Every day at 03:00 UTC (`purge-cron-history`) | Delete the runs older than 7 days from `cron.job_run_details`, which pg_cron never empties on its own. |
+| Every minute (phase 5) | Delete `live_locations` rows whose event window has ended. |
+
+`pg_cron` is installed in `pg_catalog`, as Supabase requires. The jobs run as
+`postgres`; scheduling a job with an existing name replaces it.
 
 ## Design notes
 
