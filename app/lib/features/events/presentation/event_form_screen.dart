@@ -7,12 +7,12 @@ import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/event_validators.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 /// The default length of an event, as in the data model.
 const defaultEventLength = Duration(hours: 2);

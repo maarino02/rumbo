@@ -2,7 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/core/presentation/map/osm_map_layers.dart';
-import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 /// A small map of where an event takes place, with a pin on it.
 ///

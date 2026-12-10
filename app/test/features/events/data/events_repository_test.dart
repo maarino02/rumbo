@@ -6,8 +6,8 @@ import 'package:http/testing.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _url = 'http://supabase.test';

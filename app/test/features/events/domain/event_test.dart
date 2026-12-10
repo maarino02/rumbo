@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/domain/event.dart';
-import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 const _row = {
   'id': 'event-1',

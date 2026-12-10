@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 /// A place found by a search, as shown in the list of results.
 @immutable

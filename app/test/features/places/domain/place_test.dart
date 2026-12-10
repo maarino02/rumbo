@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 void main() {
   test('accepts a name, coordinates or both', () {

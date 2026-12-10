@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_events_repository.dart';

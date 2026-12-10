@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:rumbo/features/events/domain/place.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/places/domain/place_search_result.dart';
 
 PlaceSearchResult _result({String name = '', String address = ''}) =>

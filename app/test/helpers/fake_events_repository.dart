@@ -7,8 +7,8 @@ import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 
 import 'fake_profile_repository.dart';
