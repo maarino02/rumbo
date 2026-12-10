@@ -4,8 +4,8 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final eventsRepositoryProvider = Provider<EventsRepository>(

@@ -1,16 +1,18 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
+import '../../../helpers/fake_tile_provider.dart';
 
 final _luis = Profile(
   id: 'user-2',
@@ -80,6 +82,51 @@ void main() {
     expect(find.text('1 va · 1 sin responder'), findsOneWidget);
     expect(find.text('Organizador · Va'), findsOneWidget);
     expect(find.text('Sin responder'), findsOneWidget);
+  });
+
+  testWidgets('a place with only a name has no map', (tester) async {
+    await openEvent(tester);
+
+    expect(find.text('Casa de Ana'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsNothing);
+  });
+
+  testWidgets('a place with coordinates is shown on a map', (tester) async {
+    events = FakeEventsRepository([
+      const Event(
+        id: 'event-1',
+        organizerId: 'user-1',
+        title: 'Cena',
+        inviteCode: 'code',
+        place: Place(
+          name: 'Plaza Mayor',
+          latitude: 40.4155,
+          longitude: -3.7074,
+        ),
+      ),
+    ]);
+    events.members['event-1'] = [testMember()];
+    FakeTileProvider.made.clear();
+
+    await openEvent(tester);
+
+    expect(find.text('Plaza Mayor'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.bySemanticsLabel('Lugar en el mapa'), findsOneWidget);
+    // Required by OpenStreetMap wherever their tiles are shown.
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+
+    // The tiles come from OpenStreetMap, and the requests say who sends them.
+    final tiles = FakeTileProvider.made.single;
+    expect(tiles.requestedUrls, isNotEmpty);
+    expect(
+      tiles.requestedUrls,
+      everyElement(startsWith('https://tile.openstreetmap.org/16/')),
+    );
+    expect(
+      tiles.headers['User-Agent'],
+      'flutter_map (io.github.maarino02.rumbo)',
+    );
   });
 
   testWidgets('changing the answer updates the members', (tester) async {

@@ -22,6 +22,10 @@ class Place {
   final double? latitude;
   final double? longitude;
 
+  /// The most characters a name can have (`CHECK` on `events`), counted as
+  /// PostgreSQL's char_length counts them: by runes.
+  static const maxNameLength = 200;
+
   bool get hasCoordinates => latitude != null;
 
   @override

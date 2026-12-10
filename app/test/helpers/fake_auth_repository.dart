@@ -7,15 +7,19 @@ import 'package:go_router/go_router.dart';
 import 'package:rumbo/app/app.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/core/config/web_url_provider.dart';
+import 'package:rumbo/core/presentation/map/osm_map_layers.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
+import 'package:rumbo/features/places/data/place_search_repository.dart';
 import 'package:rumbo/features/profile/data/profile_repository.dart';
 
 import 'fake_events_repository.dart';
+import 'fake_place_search_repository.dart';
 import 'fake_profile_repository.dart';
+import 'fake_tile_provider.dart';
 
 const testUser = AuthUser(id: 'user-1', email: 'ana@example.com');
 
@@ -126,6 +130,7 @@ ProviderScope appWith(
   FakeAuthRepository repository, {
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
+  FakePlaceSearchRepository? places,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -138,6 +143,12 @@ ProviderScope appWith(
     ),
     // `flutter test` compiles no configuration.
     webUrlProvider.overrideWithValue(testWebUrl),
+    // No test downloads map images.
+    tileProviderFactoryProvider.overrideWithValue(FakeTileProvider.new),
+    // No test searches places on the network.
+    placeSearchRepositoryProvider.overrideWithValue(
+      places ?? FakePlaceSearchRepository(),
+    ),
     ...overrides,
   ],
   child: const RumboApp(),
@@ -151,6 +162,7 @@ Future<void> pumpAppAt(
   String location = '/',
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
+  FakePlaceSearchRepository? places,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -158,6 +170,7 @@ Future<void> pumpAppAt(
       repository,
       profiles: profiles,
       events: events,
+      places: places,
       overrides: overrides,
     ),
   );

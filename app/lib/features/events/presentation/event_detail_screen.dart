@@ -15,6 +15,7 @@ import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/invitation.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
@@ -200,7 +201,8 @@ class _EventContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final members = ref.watch(eventMembersProvider(event.id));
-    final placeName = event.place?.name;
+    final place = event.place;
+    final placeName = place?.name;
     final description = event.description;
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -213,6 +215,16 @@ class _EventContent extends ConsumerWidget {
         ),
         if (placeName != null)
           ListTile(leading: const Icon(Icons.place), title: Text(placeName)),
+        if (place != null && place.hasCoordinates)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            // Rounded corners like the cards of the app; clipping also keeps
+            // the tiles inside them.
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: EventPlaceMap(place),
+            ),
+          ),
         if (description != null)
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
         const Divider(),

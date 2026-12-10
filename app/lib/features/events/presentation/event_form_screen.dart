@@ -7,12 +7,14 @@ import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
-import 'package:rumbo/features/events/domain/place.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/event_validators.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
+import 'package:rumbo/features/places/domain/place.dart';
+import 'package:rumbo/features/places/presentation/place_picker.dart';
 
 /// The default length of an event, as in the data model.
 const defaultEventLength = Duration(hours: 2);
@@ -33,7 +35,10 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _description = TextEditingController();
-  final _placeName = TextEditingController();
+
+  /// The whole place, coordinates included: keeping only its name would lose
+  /// the point on the map when an event is edited.
+  Place? _place;
 
   /// In local time, as the pickers return them. Converted to UTC when sent.
   DateTime? _startsAt;
@@ -58,7 +63,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     if (widget.event case final event?) {
       _title.text = event.title;
       _description.text = event.description ?? '';
-      _placeName.text = event.place?.name ?? '';
+      _place = event.place;
       _undated = event.startsAt == null;
       _startsAt = event.startsAt?.toLocal();
       _endsAt = event.endsAt?.toLocal();
@@ -69,8 +74,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   void dispose() {
     _title.dispose();
     _description.dispose();
-    _placeName.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickPlace() async {
+    final picked = await showPlacePicker(context, initial: _place);
+    // null when the picker is closed without choosing: the place stays.
+    if (picked == null || !mounted) return;
+    setState(() => _place = picked);
   }
 
   Future<void> _pickStart() async {
@@ -158,8 +169,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     if (!fieldsValid || !datesValid) return;
 
     setState(() => _submitting = true);
-    final placeName = _placeName.text.trim();
-    final place = placeName.isEmpty ? null : Place(name: placeName);
+    final place = _place;
     final startsAt = _undated ? null : _startsAt;
     final endsAt = _undated ? null : _endsAt;
     final repository = ref.read(eventsRepositoryProvider);
@@ -242,13 +252,10 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                       validator: validateDescription,
                     ),
                     const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _placeName,
-                      decoration: const InputDecoration(
-                        labelText: 'Lugar (opcional)',
-                      ),
-                      textCapitalization: TextCapitalization.sentences,
-                      validator: validatePlaceName,
+                    _PlaceField(
+                      place: _place,
+                      onPick: _pickPlace,
+                      onRemove: () => setState(() => _place = null),
                     ),
                     const SizedBox(height: 8),
                     SwitchListTile(
@@ -344,6 +351,62 @@ class _DateTimeField extends StatelessWidget {
           child: Text(text),
         ),
       ),
+    );
+  }
+}
+
+/// The place of the event, drawn like the text fields around it. Tapping it
+/// opens the place picker; with coordinates, a small map shows the point.
+class _PlaceField extends StatelessWidget {
+  const _PlaceField({
+    required this.place,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final Place? place;
+  final VoidCallback onPick;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final place = this.place;
+    final text = switch (place) {
+      null => 'Elige un lugar',
+      Place(:final name?) => name,
+      // A point tapped on the map, without a name.
+      _ => 'Punto en el mapa',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          button: true,
+          child: InkWell(
+            onTap: onPick,
+            child: InputDecorator(
+              decoration: InputDecoration(
+                labelText: 'Lugar (opcional)',
+                suffixIcon: place == null
+                    ? const Icon(Icons.place)
+                    : IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: 'Quitar el lugar',
+                        onPressed: onRemove,
+                      ),
+              ),
+              child: Text(text),
+            ),
+          ),
+        ),
+        if (place != null && place.hasCoordinates) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: EventPlaceMap(place),
+          ),
+        ],
+      ],
     );
   }
 }
