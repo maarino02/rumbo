@@ -21,13 +21,10 @@ void main() {
     });
   });
 
-  test('description and place are optional but bounded', () {
+  test('the description is optional but bounded', () {
     expect(validateDescription(''), isNull);
     expect(validateDescription('a' * 1000), isNull);
     expect(validateDescription('a' * 1001), 'Usa como máximo 1000 caracteres');
-    expect(validatePlaceName(null), isNull);
-    expect(validatePlaceName('a' * 200), isNull);
-    expect(validatePlaceName('a' * 201), 'Usa como máximo 200 caracteres');
   });
 
   group('dates', () {

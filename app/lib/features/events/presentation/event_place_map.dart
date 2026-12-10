@@ -18,7 +18,6 @@ class EventPlaceMap extends StatelessWidget {
   /// About a neighbourhood: enough to see the streets around the place.
   static const _zoom = 16.0;
   static const _height = 180.0;
-  static const _pinSize = 40.0;
 
   @override
   Widget build(BuildContext context) {
@@ -36,25 +35,7 @@ class EventPlaceMap extends StatelessWidget {
         // Layers are drawn in order: tiles, then the pin, then the notice.
         children: [
           const OsmTileLayer(),
-          MarkerLayer(
-            markers: [
-              Marker(
-                point: point,
-                width: _pinSize,
-                height: _pinSize,
-                // The tip of the pin, at the bottom of the icon, on the point.
-                alignment: Alignment.topCenter,
-                child: Icon(
-                  Icons.location_on,
-                  size: _pinSize,
-                  color: Theme.of(context).colorScheme.primary,
-                  // Not the name of the place: it is already in the text
-                  // above the map, and screen readers would say it twice.
-                  semanticLabel: 'Lugar en el mapa',
-                ),
-              ),
-            ],
-          ),
+          PlacePinLayer(point),
           const OsmAttribution(),
         ],
       ),

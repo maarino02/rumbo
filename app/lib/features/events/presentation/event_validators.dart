@@ -7,7 +7,6 @@ library;
 
 const maxTitleLength = 100;
 const maxDescriptionLength = 1000;
-const maxPlaceNameLength = 200;
 
 String? validateTitle(String? value) {
   final title = value?.trim() ?? '';
@@ -22,10 +21,6 @@ String? validateTitle(String? value) {
 /// Optional: blank is valid and is saved as no description.
 String? validateDescription(String? value) =>
     _maxLength(value, maxDescriptionLength);
-
-/// Optional: blank is valid and is saved as no place.
-String? validatePlaceName(String? value) =>
-    _maxLength(value, maxPlaceNameLength);
 
 String? _maxLength(String? value, int max) =>
     (value?.trim().runes.length ?? 0) > max

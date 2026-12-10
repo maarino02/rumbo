@@ -13,9 +13,11 @@ import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
+import 'package:rumbo/features/places/data/place_search_repository.dart';
 import 'package:rumbo/features/profile/data/profile_repository.dart';
 
 import 'fake_events_repository.dart';
+import 'fake_place_search_repository.dart';
 import 'fake_profile_repository.dart';
 import 'fake_tile_provider.dart';
 
@@ -128,6 +130,7 @@ ProviderScope appWith(
   FakeAuthRepository repository, {
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
+  FakePlaceSearchRepository? places,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -142,6 +145,10 @@ ProviderScope appWith(
     webUrlProvider.overrideWithValue(testWebUrl),
     // No test downloads map images.
     tileProviderFactoryProvider.overrideWithValue(FakeTileProvider.new),
+    // No test searches places on the network.
+    placeSearchRepositoryProvider.overrideWithValue(
+      places ?? FakePlaceSearchRepository(),
+    ),
     ...overrides,
   ],
   child: const RumboApp(),
@@ -155,6 +162,7 @@ Future<void> pumpAppAt(
   String location = '/',
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
+  FakePlaceSearchRepository? places,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -162,6 +170,7 @@ Future<void> pumpAppAt(
       repository,
       profiles: profiles,
       events: events,
+      places: places,
       overrides: overrides,
     ),
   );

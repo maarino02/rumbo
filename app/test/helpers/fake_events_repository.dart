@@ -22,6 +22,7 @@ Event testEvent({
   DateTime? startsAt,
   DateTime? endsAt,
   bool undated = false,
+  Place? place,
 }) {
   final start = undated ? null : startsAt ?? DateTime.utc(2099, 1, 15, 19);
   return Event(
@@ -31,6 +32,7 @@ Event testEvent({
     inviteCode: 'code-$id',
     startsAt: start,
     endsAt: undated ? null : endsAt ?? start!.add(const Duration(hours: 2)),
+    place: place,
   );
 }
 

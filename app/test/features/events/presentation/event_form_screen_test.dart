@@ -5,6 +5,7 @@ import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
+import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
@@ -15,7 +16,13 @@ final _description = find.widgetWithText(
   TextFormField,
   'Descripción (opcional)',
 );
-final _place = find.widgetWithText(TextFormField, 'Lugar (opcional)');
+final _placeName = find.widgetWithText(TextField, 'Nombre del lugar');
+
+const _plazaMayor = Place(
+  name: 'Plaza Mayor',
+  latitude: 40.4155,
+  longitude: -3.7074,
+);
 
 /// Taps [finder] after scrolling to it: the form is taller than the test
 /// screen.
@@ -23,6 +30,20 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.tap(finder);
   await tester.pumpAndSettle();
+}
+
+/// Writes [name] as the place in the picker that opens from [field], and
+/// uses it.
+Future<void> _writePlace(
+  WidgetTester tester,
+  String name, {
+  String field = 'Elige un lugar',
+}) async {
+  await _tap(tester, find.text(field));
+  await tester.enterText(_placeName, name);
+  // A frame, as after every key a user presses: it enables "Usar".
+  await tester.pump();
+  await _tap(tester, find.text('Usar'));
 }
 
 /// Chooses day [day] of next month in the date picker that opens from
@@ -76,7 +97,8 @@ void main() {
 
     await tester.enterText(_title, 'Cena');
     await tester.enterText(_description, 'Trae postre');
-    await tester.enterText(_place, ' Casa de Ana ');
+    // A place with only a name, written in the picker.
+    await _writePlace(tester, ' Casa de Ana ');
     // The time picker suggests 20:00 for a start that was not chosen yet.
     await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
     await _tap(tester, find.text('Crear quedada'));
@@ -158,6 +180,42 @@ void main() {
     expect(find.byType(EventFormScreen), findsOneWidget);
   });
 
+  group('place', () {
+    testWidgets('the chosen place is shown with its map', (tester) async {
+      await openForm(tester);
+
+      await _writePlace(tester, 'Casa de Ana');
+
+      expect(find.text('Casa de Ana'), findsOneWidget);
+      // Only a name: nothing to show on a map.
+      expect(find.byType(EventPlaceMap), findsNothing);
+    });
+
+    testWidgets('closing the picker keeps the place', (tester) async {
+      await openForm(tester);
+      await _writePlace(tester, 'Casa de Ana');
+
+      await _tap(tester, find.text('Casa de Ana'));
+      await tester.enterText(_placeName, 'Otro sitio');
+      await _tap(tester, find.byType(CloseButton));
+
+      expect(find.text('Casa de Ana'), findsOneWidget);
+    });
+
+    testWidgets('the place can be removed', (tester) async {
+      await openForm(tester);
+      await tester.enterText(_title, 'Cena');
+      await _writePlace(tester, 'Casa de Ana');
+
+      await _tap(tester, find.byTooltip('Quitar el lugar'));
+      expect(find.text('Elige un lugar'), findsOneWidget);
+      await _tap(tester, find.text('Fecha por decidir'));
+      await _tap(tester, find.text('Crear quedada'));
+
+      expect(events.created!.place, isNull);
+    });
+  });
+
   group('editing', () {
     Future<void> openEdit(WidgetTester tester) => pumpAppAt(
       tester,
@@ -183,6 +241,19 @@ void main() {
       expect(find.byType(EventDetailScreen), findsOneWidget);
       expect(find.text('Cambios guardados'), findsOneWidget);
       expect(find.text('Cena de Navidad'), findsOneWidget);
+    });
+
+    testWidgets('keeps the coordinates of the place', (tester) async {
+      events.events = [testEvent(place: _plazaMayor)];
+      await openEdit(tester);
+
+      // The place, with its map, as it was saved.
+      expect(find.text('Plaza Mayor'), findsOneWidget);
+      expect(find.byType(EventPlaceMap), findsOneWidget);
+      await tester.enterText(_title, 'Cena de Navidad');
+      await _tap(tester, find.text('Guardar cambios'));
+
+      expect(events.updated!.place, _plazaMayor);
     });
 
     testWidgets('an event in the past can still be corrected', (tester) async {

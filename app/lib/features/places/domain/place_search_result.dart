@@ -32,20 +32,18 @@ class PlaceSearchResult {
   final double latitude;
   final double longitude;
 
-  /// The most characters a place name can have (`CHECK` on `events`).
-  static const maxNameLength = 200;
-
   /// The place to save in an event.
   ///
   /// Its name is [name] or, if empty, the first part of [address] (for a
-  /// street address, the street and number), cut to [maxNameLength]
+  /// street address, the street and number), cut to [Place.maxNameLength]
   /// characters.
   Place toPlace() {
     final fullName = name.isNotEmpty ? name : address.split(',').first.trim();
     // Characters (runes), as PostgreSQL's char_length counts them, and not
     // UTF-16 code units, which `length` counts: "📍" is 1 and not 2.
-    final placeName = String.fromCharCodes(fullName.runes.take(maxNameLength))
-        .trim();
+    final placeName = String.fromCharCodes(
+      fullName.runes.take(Place.maxNameLength),
+    ).trim();
     return Place(
       name: placeName.isEmpty ? null : placeName,
       latitude: latitude,

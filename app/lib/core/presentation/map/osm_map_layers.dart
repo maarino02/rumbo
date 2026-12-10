@@ -1,5 +1,6 @@
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -59,5 +60,35 @@ class OsmAttribution extends StatelessWidget {
   Widget build(BuildContext context) => SimpleAttributionLayer.singleLink(
     text: '© OpenStreetMap contributors',
     onTap: () => launchUrl(_copyrightUrl),
+  );
+}
+
+/// A pin on [point], for the `children` of a `FlutterMap`, after the tiles.
+class PlacePinLayer extends StatelessWidget {
+  const PlacePinLayer(this.point, {super.key});
+
+  final LatLng point;
+
+  static const _size = 40.0;
+
+  @override
+  Widget build(BuildContext context) => MarkerLayer(
+    markers: [
+      Marker(
+        point: point,
+        width: _size,
+        height: _size,
+        // The tip of the pin, at the bottom of the icon, on the point.
+        alignment: Alignment.topCenter,
+        child: Icon(
+          Icons.location_on,
+          size: _size,
+          color: Theme.of(context).colorScheme.primary,
+          // Not the name of the place: screens show it next to the map, and
+          // screen readers would say it twice.
+          semanticLabel: 'Lugar en el mapa',
+        ),
+      ),
+    ],
   );
 }
