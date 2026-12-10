@@ -11,7 +11,7 @@ The code in `lib/` is organized by feature, not by type of file:
 lib/
 ├── main.dart          # entry point
 ├── app/               # app-wide setup: root widget, router, theme
-├── core/              # code shared by several features (errors, constants, utils)
+├── core/              # shared by several features: config, Supabase client, widgets, map
 └── features/
     └── <feature>/
         ├── data/          # repositories: the only layer that talks to Supabase
@@ -30,5 +30,5 @@ lib/
 
 The app reads its backend address at build time from `config/local.json` or
 `config/production.json` (`--dart-define-from-file`). Only public values go there: the
-Supabase URL, the publishable key and the web address for sign-in links. Every other key
-stays on the server.
+Supabase URL, the publishable key and the web address (`WEB_URL`) used in sign-in and
+invitation links. Every other key stays on the server.
