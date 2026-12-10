@@ -166,7 +166,7 @@ two helper functions:
 
 ```sql
 -- Is the current user a member of the event?
-create function public.is_event_member(eid uuid)
+create function private.is_event_member(eid uuid)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -177,7 +177,7 @@ as $$
 $$;
 
 -- Is the location window of the event open right now (server clock)?
-create function public.location_window_open(eid uuid)
+create function private.location_window_open(eid uuid)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
@@ -193,7 +193,10 @@ $$;
 
 Both are `security definer` so that the policy on `event_members` can query
 `event_members` without infinite recursion, and use an empty `search_path` so that they
-cannot be tricked with objects from another schema.
+cannot be tricked with objects from another schema. They live in the `private` schema,
+which the Data API does not expose: only the policies call them, and in `public` any
+signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users have
+`usage` on `private`, because the policies run as them.
 
 | Table | Read | Insert | Update | Delete |
 |---|---|---|---|---|
@@ -245,13 +248,18 @@ voted in which event.
 |---|---|---|
 | `handle_new_user()` | Trigger on `auth.users` insert | Creates the matching `profiles` row. |
 | `add_organizer_as_member()` | Trigger on `events` insert | Adds the creator to `event_members` with role `organizer` and answer `going`. |
-| `is_event_member(eid)`, `is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
-| `shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
+| `private.is_event_member(eid)`, `private.is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
+| `private.shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
 | `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
 | `event_preview(code)` | `security definer` function | Returns title, dates, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
 | `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
 | `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
+
+`event_preview`, `join_event` and `regenerate_invite_code` stay in `public` on purpose:
+they are the API for invitations, so signed-in users call them as RPCs. Supabase's
+Security Advisor flags them ("Signed-In Users Can Execute SECURITY DEFINER Function"),
+and that warning is expected: each one checks the caller itself.
 
 ## Scheduled jobs (pg_cron)
 
