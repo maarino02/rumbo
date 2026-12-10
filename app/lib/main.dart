@@ -3,6 +3,7 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/app.dart';
 import 'package:rumbo/core/config/app_config.dart';
+import 'package:rumbo/features/auth/data/auth_callback_uri.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
@@ -17,6 +18,11 @@ Future<void> main() async {
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabasePublishableKey,
+    // Only links to /auth-callback are exchanged for a session: invitation
+    // links also carry a `code`.
+    authOptions: const FlutterAuthClientOptions(
+      detectSessionInUriPredicate: isAuthCallbackUri,
+    ),
   );
   // ProviderScope stores the state of every Riverpod provider in the app.
   runApp(const ProviderScope(child: RumboApp()));
