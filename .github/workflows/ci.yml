@@ -89,6 +89,12 @@ jobs:
           flutter-version-file: app/pubspec.yaml
           cache: true
       - run: flutter pub get
+      # Maven Central answers the shared IP addresses of GitHub-hosted runners with
+      # "429 Too Many Requests" from time to time: Gradle downloads from a mirror instead.
+      - name: Use a Maven Central mirror for Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp ../.github/gradle/maven-central-mirror.gradle ~/.gradle/init.d/
       # Signed with the debug key until a release key is set up for published builds.
       # Builds use the hosted Supabase project (public URL and publishable key).
       - run: flutter build apk --release --dart-define-from-file=config/production.json

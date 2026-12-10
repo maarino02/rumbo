@@ -1,0 +1,47 @@
+// Gradle init script, installed by the CI in ~/.gradle/init.d/ before the Android build.
+//
+// GitHub-hosted runners share IP addresses, and Maven Central answers them with
+// "429 Too Many Requests" from time to time. This sends every request for Maven Central
+// to Google's public mirror of it instead. Local builds do not use this script.
+
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mavenCentralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
+
+// `configureEach` also reaches the repositories declared after this runs, such as the
+// `mavenCentral()` in the build script of each plugin.
+def useMirror = { RepositoryHandler repositories ->
+    repositories.withType(MavenArtifactRepository).configureEach { repository ->
+        if (repository.url.host in mavenCentralHosts) {
+            repository.url = mirror
+        }
+    }
+}
+
+// Repositories of the settings files: plugins and centralised dependencies.
+beforeSettings { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+// The Gradle Plugin Portal answers with a redirect to Maven Central for the artifacts
+// it does not host, and a redirect does not go through `useMirror`. So plugins are
+// looked for in the mirror first, and in the portal only if the mirror lacks them.
+settingsEvaluated { settings ->
+    def repositories = settings.pluginManagement.repositories
+    // With no repositories declared, Gradle uses the portal: it has to stay.
+    if (repositories.isEmpty()) {
+        repositories.gradlePluginPortal()
+    }
+    def first = repositories.maven {
+        name = 'MavenCentralMirror'
+        url = mirror
+    }
+    repositories.remove(first)
+    repositories.addFirst(first)
+}
+
+// Repositories of every project: its build script classpath and its dependencies.
+allprojects {
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
+}
