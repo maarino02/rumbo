@@ -6,8 +6,8 @@
 Meetups with friends and live arrival tracking, with privacy by design. One Flutter
 codebase for Android, iOS and the web, backed by Supabase.
 
-> **Status:** in development. Phases 0 (design), 1 (skeleton and CI) and 2 (accounts and
-> profile) are complete; next is phase 3 (events and invitations). See the
+> **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
+> profile) and 3 (events and invitations) are complete; next is phase 4 (polls). See the
 > [roadmap](#roadmap).
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
@@ -73,7 +73,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 0 - Design:** data model and architecture decisions
 - [x] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
 - [x] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
-- [ ] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
+- [x] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
 - [ ] **Phase 4 - Polls:** date and place polls with automatic closing
 - [ ] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
 - [ ] **Phase 6 - Notifications:** push on Android and web, local notifications on iOS
@@ -125,6 +125,10 @@ adb reverse tcp:54321 tcp:54321   # Supabase API
 adb reverse tcp:54324 tcp:54324   # Mailpit, to open the emails in the emulator
 ```
 
+Invitation links point to the `WEB_URL` of the config file. With the local stack they
+look like `http://localhost:3000/invite/?code=...`: open one in the browser where the web
+app is running to try joining an event.
+
 ### Checks
 
 The same checks run in CI on every pull request:
@@ -151,8 +155,25 @@ GitHub Actions runs on every pull request and on `main`:
 
 All checks except the iOS build are required to merge into `main`. The iOS build runs on
 macOS runners, which can take a long time to start: it still runs on every pull request
-and on `main`, and a failure there is fixed right away in a follow-up pull request. Every push to `main` publishes the web
-version to GitHub Pages. Actions are pinned to commit SHAs and updated by Dependabot.
+and on `main`, and a failure there is fixed right away in a follow-up pull request.
+Every push to `main` publishes the web version to GitHub Pages. Actions are pinned to
+commit SHAs and updated by Dependabot.
+
+Maven Central sometimes answers the shared IP addresses of GitHub-hosted runners with
+"429 Too Many Requests", so the Android build downloads its Maven Central artifacts from
+Google's public mirror. A Gradle init script in `.github/gradle/` sets this up only in CI.
+
+## Third-party services
+
+The app uses free public services and follows their usage policies:
+
+- **Map tiles** from [OpenStreetMap](https://www.openstreetmap.org/), with the
+  attribution shown on every map and the app's own `User-Agent`. Tiles are cached on the
+  device. Map data © OpenStreetMap contributors, available under the
+  [Open Database License](https://www.openstreetmap.org/copyright).
+- **Place search** with [Nominatim](https://nominatim.org/): at most one request per
+  second, only when the user asks for a search (no search as you type) and with the app's
+  own `User-Agent` (on the web, the browser sends the page address instead).
 
 ## License
 
