@@ -37,7 +37,7 @@ insert into storage.objects (bucket_id, name) values
 -- Structure -------------------------------------------------------------------------------
 
 select is(
-  has_function_privilege('anon', 'public.shares_event_with(uuid)', 'execute'),
+  has_function_privilege('anon', 'private.shares_event_with(uuid)', 'execute'),
   false,
   'anon cannot execute shares_event_with()'
 );
@@ -61,13 +61,13 @@ select set_config(
 );
 
 select is(
-  public.shares_event_with('22222222-2222-2222-2222-222222222222'),
+  private.shares_event_with('22222222-2222-2222-2222-222222222222'),
   true,
   'Ana shares an event with Luis'
 );
 
 select is(
-  public.shares_event_with('33333333-3333-3333-3333-333333333333'),
+  private.shares_event_with('33333333-3333-3333-3333-333333333333'),
   false,
   'Ana does not share an event with Bea'
 );

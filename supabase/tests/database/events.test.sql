@@ -61,7 +61,7 @@ select is(
 );
 
 select is(
-  has_function_privilege('anon', 'public.is_event_member(uuid)', 'execute'),
+  has_function_privilege('anon', 'private.is_event_member(uuid)', 'execute'),
   false,
   'anon cannot execute is_event_member()'
 );
