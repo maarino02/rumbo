@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
@@ -164,49 +165,33 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   }
 
   /// The arguments of the last [update], as the screen sent them.
-  ({
-    String id,
-    String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  })?
-  updated;
+  ({String id, EventEdit edit})? updated;
 
   @override
-  Future<Event> update(
-    String id, {
-    required String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  }) async {
-    updated = (
-      id: id,
-      title: title,
-      description: description,
-      startsAt: startsAt,
-      endsAt: endsAt,
-      place: place,
-    );
+  Future<Event> update(String id, EventEdit edit) async {
+    updated = (id: id, edit: edit);
     await pending?.future;
     if (failure case final failure?) throw failure;
     final index = events.indexWhere((e) => e.id == id);
     if (index == -1) throw EventFailure.notFound;
     final current = events[index];
+    // Like the database: only the columns sent change.
+    final description = edit.description?.trim();
+    final dates =
+        edit.dates ?? (startsAt: current.startsAt, endsAt: current.endsAt);
     return events[index] = Event(
       id: id,
       organizerId: current.organizerId,
-      title: title.trim(),
+      title: edit.title?.trim() ?? current.title,
       inviteCode: current.inviteCode,
-      description: description?.trim().isEmpty ?? true
+      description: description == null
+          ? current.description
+          : description.isEmpty
           ? null
-          : description!.trim(),
-      startsAt: startsAt,
-      endsAt: endsAt,
-      place: place,
+          : description,
+      startsAt: dates.startsAt,
+      endsAt: dates.endsAt,
+      place: edit.place == null ? current.place : edit.place!.value,
     );
   }
 

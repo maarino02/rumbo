@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
@@ -214,28 +215,67 @@ void main() {
   });
 
   group('update', () {
-    test('sends every editable column of the event', () async {
+    test('sends only the columns that changed', () async {
       serve((request) async => _json(request, _eventRow));
 
       await repository.update(
         _eventId,
-        title: ' Cena ',
-        description: 'Trae postre',
+        const EventEdit(title: ' Cena ', description: 'Trae postre'),
       );
 
       final request = requests.single;
       expect(request.method, 'PATCH');
       expect(request.url.queryParameters['id'], 'eq.$_eventId');
       expect(request.url.queryParameters['select'], _eventSelect);
-      // Also the columns that are now empty, so they are cleared.
+      // Not the dates nor the place: a poll may have set them meanwhile.
       expect(jsonDecode(request.body), {
         'title': 'Cena',
         'description': 'Trae postre',
+      });
+    });
+
+    test('dates and place go in pairs, also to clear them', () async {
+      serve((request) async => _json(request, _eventRow));
+
+      await repository.update(
+        _eventId,
+        const EventEdit(
+          description: '  ',
+          dates: (startsAt: null, endsAt: null),
+          place: (value: null),
+        ),
+      );
+
+      expect(jsonDecode(requests.single.body), {
+        'description': null,
         'starts_at': null,
         'ends_at': null,
         'place_name': null,
         'place_lat': null,
         'place_lng': null,
+      });
+    });
+
+    test('sends new dates and place in UTC and with coordinates', () async {
+      serve((request) async => _json(request, _eventRow));
+
+      await repository.update(
+        _eventId,
+        EventEdit(
+          dates: (
+            startsAt: DateTime.utc(2027, 1, 15, 19),
+            endsAt: DateTime.utc(2027, 1, 15, 21),
+          ),
+          place: (value: const Place(name: 'Sol', latitude: 40, longitude: -3)),
+        ),
+      );
+
+      expect(jsonDecode(requests.single.body), {
+        'starts_at': '2027-01-15T19:00:00.000Z',
+        'ends_at': '2027-01-15T21:00:00.000Z',
+        'place_name': 'Sol',
+        'place_lat': 40.0,
+        'place_lng': -3.0,
       });
     });
   });

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
@@ -161,22 +162,18 @@ class EventsRepository {
     return Event.fromJson(row);
   });
 
-  /// Replaces every editable column of an event and returns it as saved.
-  /// Only its organizer can.
+  /// Changes the columns of an event that [edit] changes, and returns it as
+  /// saved. Only its organizer can.
   ///
-  /// All columns are sent, changed or not: simpler than working out what
-  /// changed, and only the organizer edits, so there is nobody to overwrite.
-  Future<Event> update(
-    String id, {
-    required String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  }) => _guard(() async {
+  /// Only those columns are sent: the organizer is not the only one who
+  /// writes the event. Closing a poll gives it the dates or the place, and
+  /// sending the ones a form loaded earlier would undo that.
+  Future<Event> update(String id, EventEdit edit) => _guard(() async {
+    // PostgREST rejects an update without columns.
+    assert(!edit.isEmpty, 'Nothing to update');
     final row = await _client
         .from('events')
-        .update(_editableColumns(title, description, startsAt, endsAt, place))
+        .update(_editColumns(edit))
         .eq('id', id)
         .select(_eventColumns)
         .single();
@@ -257,8 +254,26 @@ class EventsRepository {
   ) => {
     'title': title.trim(),
     'description': _nullIfBlank(description),
-    'starts_at': startsAt?.toUtc().toIso8601String(),
-    'ends_at': endsAt?.toUtc().toIso8601String(),
+    ..._dateColumns((startsAt: startsAt, endsAt: endsAt)),
+    ..._placeColumns(place),
+  };
+
+  /// The columns [edit] changes. `if (x case final y?)` adds an entry only
+  /// when x is not null; `...` spreads a map into this one, as `**` in Python.
+  static Map<String, Object?> _editColumns(EventEdit edit) => {
+    if (edit.title case final title?) 'title': title.trim(),
+    if (edit.description case final description?)
+      'description': _nullIfBlank(description),
+    if (edit.dates case final dates?) ..._dateColumns(dates),
+    if (edit.place case (:final value)) ..._placeColumns(value),
+  };
+
+  static Map<String, Object?> _dateColumns(EventDates dates) => {
+    'starts_at': dates.startsAt?.toUtc().toIso8601String(),
+    'ends_at': dates.endsAt?.toUtc().toIso8601String(),
+  };
+
+  static Map<String, Object?> _placeColumns(Place? place) => {
     'place_name': _nullIfBlank(place?.name),
     'place_lat': place?.latitude,
     'place_lng': place?.longitude,
