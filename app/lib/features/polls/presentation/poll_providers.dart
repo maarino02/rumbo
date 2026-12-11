@@ -169,12 +169,15 @@ class EventPollsNotifier extends AsyncNotifier<List<Poll>> {
   }
 
   /// Closes a poll now. The database applies its result to the event, so
-  /// both are loaded again. Throws a `PollFailure` if it cannot.
+  /// both are loaded again, without waiting for their real-time notices.
+  /// Throws a `PollFailure` if it cannot.
   Future<void> closeNow(String pollId) async {
     await ref.read(pollsRepositoryProvider).closeNow(pollId);
     if (!ref.mounted) return;
-    ref.invalidate(eventProvider(eventId));
-    await reload();
+    await Future.wait([
+      ref.read(eventProvider(eventId).notifier).reload(),
+      reload(),
+    ]);
   }
 
   /// Deletes a poll with its votes and removes it from the list. The event

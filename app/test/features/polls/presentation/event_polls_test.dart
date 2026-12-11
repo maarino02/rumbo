@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/core/clock_provider.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/polls/domain/poll.dart';
@@ -575,6 +576,31 @@ void main() {
 
       expect(find.text('Cerrando…'), findsNothing);
       expect(find.text('Ganadora · 1 voto'), findsOneWidget);
+    });
+
+    testWidgets('when the job closes it, the header gets the winning date', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      expect(find.text('Fecha en votación'), findsOneWidget);
+
+      // What the job does: it closes the poll and copies the date of the
+      // winner to the event, and Realtime reports both.
+      polls.polls['event-1'] = [
+        testDatePoll(
+          closedAt: DateTime.utc(2099, 1, 10, 19),
+          winningOptionId: 'poll-1-option-1',
+        ),
+      ];
+      events.events = [testEvent()];
+      polls.emit(const PollsChanged());
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fecha en votación'), findsNothing);
+      expect(find.text('Fecha por decidir'), findsNothing);
+      // In the header and in the winner.
+      expect(find.textContaining('jue, 15 ene 2099'), findsNWidgets(2));
     });
 
     testWidgets('a vote that arrives during a load is applied after it', (

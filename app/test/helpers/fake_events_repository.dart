@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
@@ -80,12 +81,60 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     return [...events];
   }
 
+  /// How many times one event was read.
+  int eventFetches = 0;
+
+  /// When set, reading one event waits for it, to see what happens during
+  /// a load.
+  Completer<void>? fetchEventPending;
+
   @override
   Future<Event> fetchEvent(String id) async {
+    eventFetches++;
+    eventCalls.add('fetch');
     await pending?.future;
+    await fetchEventPending?.future;
     if (failure case final failure?) throw failure;
     return events.where((e) => e.id == id).firstOrNull ??
         (throw EventFailure.notFound);
+  }
+
+  /// Subscriptions to one event opened, event reads and subscriptions
+  /// closed, in order: `watch`, `fetch` and `cancel`.
+  final eventCalls = <String>[];
+
+  /// Whether a new subscription confirms itself at once, as the server
+  /// usually does. When false, the test sends [EventSubscribed] with [emit].
+  bool autoSubscribe = true;
+
+  final _subscriptions = <StreamController<EventChange>>[];
+
+  /// How many subscriptions are open.
+  int get subscriptions => _subscriptions.length;
+
+  @override
+  Stream<EventChange> watchEvent(String id) {
+    late final StreamController<EventChange> controller;
+    controller = StreamController(
+      onListen: () {
+        eventCalls.add('watch');
+        _subscriptions.add(controller);
+        if (autoSubscribe) controller.add(const EventSubscribed());
+      },
+      onCancel: () {
+        eventCalls.add('cancel');
+        _subscriptions.remove(controller);
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Sends [change] to every open subscription, as Realtime would. It does
+  /// not change [events]: change them first if the test needs it.
+  void emit(EventChange change) {
+    for (final subscription in _subscriptions) {
+      subscription.add(change);
+    }
   }
 
   @override

@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
@@ -51,6 +55,81 @@ class EventsRepository {
         .single();
     return Event.fromJson(row);
   });
+
+  /// The changes to one event, as they happen (ADR-0003).
+  ///
+  /// Listening opens a Realtime channel and cancelling closes it. The first
+  /// change is always [EventSubscribed], once the server confirms the
+  /// subscription: load the event after it, not before, so that nothing that
+  /// happens in between is missed. If the connection drops, the client joins
+  /// again on its own and [EventSubscribed] comes again.
+  ///
+  /// Realtime checks the read policy before sending an update, so only
+  /// members get them. Deletes cannot be filtered: they arrive for every
+  /// event, and only the ones of this event are passed on.
+  Stream<EventChange> watchEvent(String id) {
+    late final RealtimeChannel channel;
+    late final StreamController<EventChange> controller;
+    controller = StreamController<EventChange>(
+      onListen: () {
+        void forward(PostgresChangePayload payload) {
+          if (eventChangeFrom(payload, id) case final change?) {
+            controller.add(change);
+          }
+        }
+
+        channel = _client
+            .channel('event:$id')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.update,
+              schema: 'public',
+              table: 'events',
+              filter: PostgresChangeFilter(
+                type: PostgresChangeFilterType.eq,
+                column: 'id',
+                value: id,
+              ),
+              callback: forward,
+            )
+            .onPostgresChanges(
+              // Without a filter: a delete with one never arrives.
+              event: PostgresChangeEvent.delete,
+              schema: 'public',
+              table: 'events',
+              callback: forward,
+            )
+            .subscribe((status, _) {
+              // Errors and timeouts are left alone: the client retries, and
+              // the event on screen stays until it succeeds.
+              if (status == RealtimeSubscribeStatus.subscribed) {
+                controller.add(const EventSubscribed());
+              }
+            });
+      },
+      onCancel: () async {
+        await _client.removeChannel(channel);
+        await controller.close();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// What a Realtime notice on `events` means for the event [eventId], or
+  /// `null` if it is about another event.
+  ///
+  /// A notice it cannot read becomes [EventUpdated]: loading the event again
+  /// is always correct, and tells a deleted event by its `notFound`.
+  @visibleForTesting
+  static EventChange? eventChangeFrom(
+    PostgresChangePayload payload,
+    String eventId,
+  ) => switch (payload.eventType) {
+    PostgresChangeEvent.delete => switch (payload.oldRecord) {
+      {'id': final String id} => id == eventId ? const EventDeleted() : null,
+      _ => const EventUpdated(),
+    },
+    _ => const EventUpdated(),
+  };
 
   /// The members of an event, in the order they joined.
   Future<List<EventMember>> fetchMembers(String eventId) => _guard(() async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -194,10 +196,12 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       return;
     }
     if (!mounted) return;
-    // The screens that show the event fetch it again with the changes.
-    ref
-      ..invalidate(myEventsProvider)
-      ..invalidate(eventProvider(saved.id));
+    // The screens that show the event fetch it again with the changes. A
+    // new event is not on any screen yet.
+    ref.invalidate(myEventsProvider);
+    if (!_isNew) {
+      unawaited(ref.read(eventProvider(saved.id).notifier).reload());
+    }
     // The messenger belongs to the whole app, so the message stays visible
     // on the next screen.
     ScaffoldMessenger.of(context).showSnackBar(
