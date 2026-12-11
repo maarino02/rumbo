@@ -1,5 +1,6 @@
--- Tests for public.poll_votes: voting, reading and taking back votes, and the trigger
--- that takes back the votes of someone who leaves an event or is removed from it.
+-- Tests for public.poll_votes: voting, reading and taking back votes, the trigger that
+-- copies the event of the option to each vote, and the trigger that takes back the votes
+-- of someone who leaves an event or is removed from it.
 -- Everything runs in one transaction that is rolled back, so no data is left behind.
 --
 -- Cast: Ana organizes "Cena", where Luis (who answered "not going") and Carla are
@@ -13,7 +14,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(23);
+select plan(27);
 
 -- Setup (as postgres) ---------------------------------------------------------------------
 
@@ -88,6 +89,21 @@ select is(
      and user_id = '22222222-2222-2222-2222-222222222222'),
   '22222222-2222-2222-2222-222222222222'::uuid,
   'A vote belongs to the user who casts it'
+);
+
+select is(
+  (select event_id from public.poll_votes
+   where option_id = 'bbbbbbbb-0000-0000-0000-000000000001'
+     and user_id = '22222222-2222-2222-2222-222222222222'),
+  'eeeeeeee-0000-0000-0000-000000000001'::uuid,
+  'A vote gets the event of its option'
+);
+
+select throws_ok(
+  $$ insert into public.poll_votes (option_id, event_id)
+     values ('bbbbbbbb-0000-0000-0000-000000000002', 'eeeeeeee-0000-0000-0000-000000000002') $$,
+  '42501', null,
+  'Luis cannot choose the event of his vote'
 );
 
 select lives_ok(
@@ -273,6 +289,28 @@ select isnt_empty(
      where option_id = 'bbbbbbbb-0000-0000-0000-000000000003'
        and user_id = '22222222-2222-2222-2222-222222222222' $$,
   'Leaving keeps his vote in the closed poll'
+);
+
+-- The event of a vote, as postgres (no grants or policies) ---------------------------------
+
+insert into public.poll_votes (option_id, user_id, event_id) values
+  ('bbbbbbbb-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
+    'eeeeeeee-0000-0000-0000-000000000002');
+
+select is(
+  (select event_id from public.poll_votes
+   where option_id = 'bbbbbbbb-0000-0000-0000-000000000002'
+     and user_id = '11111111-1111-1111-1111-111111111111'),
+  'eeeeeeee-0000-0000-0000-000000000001'::uuid,
+  'The event of a vote is always the event of its option, whatever the insert says'
+);
+
+-- 23503 is foreign_key_violation.
+select throws_ok(
+  $$ insert into public.poll_votes (option_id, user_id)
+     values ('bbbbbbbb-0000-0000-0000-00000000ffff', '11111111-1111-1111-1111-111111111111') $$,
+  '23503', null,
+  'A vote for an option that does not exist fails as a missing reference'
 );
 
 select * from finish();

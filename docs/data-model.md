@@ -77,6 +77,7 @@ erDiagram
         uuid id PK
         uuid option_id FK "unique with user_id"
         uuid user_id FK
+        uuid event_id FK "copied from the option"
         timestamptz created_at
     }
     LIVE_LOCATIONS {
@@ -142,6 +143,7 @@ erDiagram
 | `poll_options` | `CHECK (ends_at > starts_at)`, plus the place rules of `events` | Valid date and place options. |
 | `poll_options` | `UNIQUE (poll_id, position)`, `CHECK (position BETWEEN 1 AND 10)` | A fixed order, which also breaks ties between place options. |
 | `poll_votes` | `UNIQUE (option_id, user_id)` | One vote per member and option. |
+| `poll_votes` | `event_id` filled in by the trigger `set_vote_event_id` | The event of the option, so real-time subscriptions can filter votes by event. Not granted to clients, and votes are never updated. |
 | `live_locations` | `UNIQUE (event_id, user_id)` | Only one position per member and event: history is impossible by design. Updates are upserts on this key. |
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0` | Valid positions. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
@@ -164,6 +166,7 @@ for the queries the app and the policies run most often:
 | `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
 | `poll_options (poll_id)` | Loading the options of a poll. |
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
+| `poll_votes (event_id)` | The cascade when an event is deleted. |
 | `messages (event_id, id)` | Loading the latest messages of an event. |
 | `push_tokens (user_id)` | Sending a notification to a user. |
 
@@ -249,7 +252,14 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 
 These tables are added to the `supabase_realtime` publication, as decided in
 [ADR-0003](adr/0003-realtime-with-postgres-changes.md): `live_locations`, `messages`,
-`event_members`, `poll_votes`, `polls` and `events`.
+`event_members`, `poll_votes`, `polls` and `events`. Each one joins in the phase that
+uses it: `events`, `polls` and `poll_votes` in phase 4.
+
+The app subscribes with a filter on the event it shows (`event_id`, or `id` for
+`events`), and Realtime can only filter on a column of the row itself. That is why
+`poll_votes` keeps a copy of the event of its option. `poll_options` is not published:
+options are created together with their poll and never change, so the app loads them
+again when a change to `polls` arrives.
 
 Realtime checks the read policy before sending an insert or an update, but delete events
 cannot be checked and carry the primary key of the deleted row to any subscriber. That
@@ -272,6 +282,7 @@ voted in which event.
 | `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
 | `private.can_vote(oid)` | `security definer` helper | Whether the caller is a member of the event of the option and its poll is open. Used by the policies of `poll_votes`. |
+| `set_vote_event_id()` | Trigger on `poll_votes` insert | Sets `event_id` to the event of the option, whatever the insert says. `security definer`, so a vote the policies reject still fails with `42501`, not with a missing `event_id`. |
 | `delete_votes_of_former_member()` | Trigger on `event_members` delete | Someone who leaves an event, or is removed from it, takes back their votes in its polls that are not closed. Closed polls keep their votes. |
 | `create_poll(eid, kind, closes_at, options)` | `security invoker` function | Creates a poll with 2 to 10 options (a JSON array, in order) in one transaction. Raises `22023` for a wrong number of options. |
 | `private.close_poll(pid)` | `security definer` function | Picks the winner (most votes; on a tie, the earliest date or the first place option; no votes, no winner), marks the poll as closed and copies the winner to the event. Locks the poll row, so closing twice at once is harmless; a closed poll is left as it is. |
