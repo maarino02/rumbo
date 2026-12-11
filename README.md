@@ -7,8 +7,8 @@ Meetups with friends and live arrival tracking, with privacy by design. One Flut
 codebase for Android, iOS and the web, backed by Supabase.
 
 > **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
-> profile) and 3 (events and invitations) are complete; next is phase 4 (polls). See the
-> [roadmap](#roadmap).
+> profile), 3 (events and invitations) and 4 (polls) are complete; next is phase 5 (on my
+> way). See the [roadmap](#roadmap).
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
@@ -27,7 +27,7 @@ only the last position is stored and it is deleted automatically when the event 
 ## Design
 
 - [Data model](docs/data-model.md): ER diagram, constraints, indexes, Row-Level Security
-  policies and real-time publication.
+  policies, database functions, real-time publication and scheduled jobs.
 - Architecture decision records:
   - [ADR-0001](docs/adr/0001-supabase-backend-with-rls.md): Supabase as the only backend,
     with Row-Level Security
@@ -74,7 +74,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 1 - Skeleton:** Flutter project, structure, linting and CI for Android, web and iOS
 - [x] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [x] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
-- [ ] **Phase 4 - Polls:** date and place polls with automatic closing
+- [x] **Phase 4 - Polls:** date and place polls with automatic closing
 - [ ] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
 - [ ] **Phase 6 - Notifications:** push on Android and web, local notifications on iOS
 - [ ] **Phase 7 - Live Activity:** iOS Live Activity and persistent Android notification
@@ -105,6 +105,9 @@ supabase start          # Postgres, Auth, Storage and the rest, with the migrati
 
 The local stack includes Supabase Studio at http://127.0.0.1:54323 and Mailpit at
 http://127.0.0.1:54324, which catches the confirmation and magic link emails.
+
+Polls close automatically: a pg_cron job runs every minute, also in the local stack, so
+a poll that expires while you test is closed within a minute.
 
 ### Run the app
 
