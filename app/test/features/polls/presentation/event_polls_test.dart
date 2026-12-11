@@ -9,7 +9,9 @@ import 'package:rumbo/features/polls/domain/poll.dart';
 import 'package:rumbo/features/polls/domain/poll_choice.dart';
 import 'package:rumbo/features/polls/domain/poll_failure.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/domain/polls_change.dart';
 import 'package:rumbo/features/polls/presentation/poll_failure_message.dart';
+import 'package:rumbo/features/polls/presentation/poll_providers.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
@@ -419,6 +421,238 @@ void main() {
         findsOneWidget,
       );
       expect(polls.fetches, greaterThan(fetches));
+    });
+  });
+
+  group('in real time', () {
+    testWidgets('subscribes before loading', (tester) async {
+      await openEvent(tester);
+
+      expect(polls.calls, ['watch', 'fetch']);
+      expect(polls.subscriptions, 1);
+    });
+
+    testWidgets('waits for the subscription to load', (tester) async {
+      polls.autoSubscribe = false;
+      await openEvent(tester);
+
+      expect(polls.fetches, 0);
+      expect(find.text('Votaciones'), findsNothing);
+
+      polls.emit(const PollsSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 1);
+      expect(find.text('Votaciones'), findsOneWidget);
+    });
+
+    testWidgets('without a subscription, loads anyway after a while', (
+      tester,
+    ) async {
+      polls.autoSubscribe = false;
+      await openEvent(tester);
+      await tester.pump(
+        EventPollsNotifier.subscribeTimeout - const Duration(seconds: 1),
+      );
+      expect(polls.fetches, 0);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 1);
+      expect(find.text('Votaciones'), findsOneWidget);
+
+      // A late confirmation may come after changes that were missed.
+      polls.emit(const PollsSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 2);
+    });
+
+    testWidgets('a vote of someone else appears', (tester) async {
+      await openEvent(tester);
+
+      polls.emit(
+        const VoteAdded(
+          optionId: 'poll-1-option-2',
+          vote: PollVote(id: 'vote-9', userId: 'user-2'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 voto'), findsNWidgets(2));
+      expect(
+        find.descendant(of: _option('vie, 16 ene'), matching: find.text('L')),
+        findsOneWidget,
+      );
+      // Merged, not loaded again.
+      expect(polls.fetches, 1);
+    });
+
+    testWidgets('my own vote is not counted twice when its notice arrives', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      await tester.tap(_option('vie, 16 ene'));
+      await tester.pumpAndSettle();
+
+      final mine = polls.polls['event-1']!.single.options.last.votes.single;
+      polls.emit(VoteAdded(optionId: 'poll-1-option-2', vote: mine));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 voto'), findsNWidgets(2));
+    });
+
+    testWidgets('a vote taken back disappears', (tester) async {
+      await openEvent(tester);
+
+      polls.emit(const VoteRemoved('vote-1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 votos'), findsNWidgets(2));
+    });
+
+    testWidgets('deletes of other events change nothing', (tester) async {
+      await openEvent(tester);
+
+      polls
+        ..emit(const VoteRemoved('vote-of-another-event'))
+        ..emit(const PollRemoved('poll-of-another-event'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 voto'), findsOneWidget);
+      expect(find.text('¿Qué día quedamos?'), findsOneWidget);
+      expect(polls.fetches, 1);
+    });
+
+    testWidgets('a deleted poll disappears', (tester) async {
+      await openEvent(tester);
+
+      polls.emit(const PollRemoved('poll-1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Votaciones'), findsNothing);
+    });
+
+    testWidgets('a changed poll is loaded again, still showing the old one', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      polls.fetchPending = Completer();
+
+      polls.emit(const PollsChanged());
+      await tester.pump();
+
+      expect(polls.fetches, 2);
+      // No loading state: the poll stays on screen meanwhile.
+      expect(find.text('¿Qué día quedamos?'), findsOneWidget);
+
+      polls.fetchPending!.complete();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('when the job closes it, "Cerrando…" becomes the winner', (
+      tester,
+    ) async {
+      final closesAt = DateTime.utc(2099, 1, 10, 19);
+      var now = closesAt.subtract(const Duration(minutes: 1));
+      polls.polls['event-1'] = [testDatePoll(closesAt: closesAt)];
+      await openEvent(tester, clock: () => now);
+      now = closesAt;
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.text('Cerrando…'), findsOneWidget);
+
+      // The job closes it a moment later, and Realtime says so.
+      polls.polls['event-1'] = [
+        testDatePoll(
+          closesAt: closesAt,
+          closedAt: closesAt,
+          winningOptionId: 'poll-1-option-1',
+        ),
+      ];
+      polls.emit(const PollsChanged());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cerrando…'), findsNothing);
+      expect(find.text('Ganadora · 1 voto'), findsOneWidget);
+    });
+
+    testWidgets('a vote that arrives during a load is applied after it', (
+      tester,
+    ) async {
+      polls.fetchPending = Completer();
+      await openEvent(tester);
+
+      // The load returns the polls without it: it must come from the queue.
+      polls.emit(
+        const VoteAdded(
+          optionId: 'poll-1-option-2',
+          vote: PollVote(id: 'vote-9', userId: 'user-2'),
+        ),
+      );
+      await tester.pump();
+      polls.fetchPending!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 voto'), findsNWidgets(2));
+      expect(polls.fetches, 1);
+    });
+
+    testWidgets('reloads asked during a load cost one more request', (
+      tester,
+    ) async {
+      polls.fetchPending = Completer();
+      await openEvent(tester);
+
+      polls
+        ..emit(const PollsChanged())
+        ..emit(const PollsChanged());
+      await tester.pump();
+      polls.fetchPending!.complete();
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 2);
+    });
+
+    testWidgets('after a reconnection the polls are loaded again', (
+      tester,
+    ) async {
+      await openEvent(tester);
+
+      polls.emit(const PollsSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 2);
+    });
+
+    testWidgets('a failed reload keeps the polls on screen', (tester) async {
+      await openEvent(tester);
+      polls.failure = PollFailure.network;
+
+      polls.emit(const PollsChanged());
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Qué día quedamos?'), findsOneWidget);
+      expect(find.text('No hemos podido cargar las votaciones.'), findsNothing);
+    });
+
+    testWidgets('pulling to refresh keeps the subscription', (tester) async {
+      await openEvent(tester);
+
+      await tester.fling(find.text('Votaciones'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(polls.fetches, 2);
+      expect(polls.calls, ['watch', 'fetch', 'fetch']);
+    });
+
+    testWidgets('leaving the event closes the subscription', (tester) async {
+      await openEvent(tester);
+
+      await goTo(tester, '/');
+
+      expect(polls.calls.last, 'cancel');
+      expect(polls.subscriptions, 0);
     });
   });
 }

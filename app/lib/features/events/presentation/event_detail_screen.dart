@@ -45,7 +45,8 @@ class EventDetailScreen extends ConsumerWidget {
             onRefresh: () => Future.wait([
               ref.refresh(eventProvider(eventId).future),
               ref.refresh(eventMembersProvider(eventId).future),
-              ref.refresh(eventPollsProvider(eventId).future),
+              // Not refresh: that would close and open the real-time channel.
+              ref.read(eventPollsProvider(eventId).notifier).reload(),
             ]),
             child: _EventContent(value),
           ),

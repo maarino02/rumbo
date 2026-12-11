@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -187,7 +189,8 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
       return;
     }
     if (!mounted) return;
-    ref.invalidate(eventPollsProvider(widget.eventId));
+    // Realtime would bring it too, but the screen does not depend on it.
+    unawaited(ref.read(eventPollsProvider(widget.eventId).notifier).reload());
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Votación creada')));
     // go and not push: the form is replaced, as after creating an event.
