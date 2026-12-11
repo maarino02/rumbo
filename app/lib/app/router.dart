@@ -16,6 +16,8 @@ import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/events/presentation/invite_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
+import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/presentation/new_poll_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 /// Navigation of the app: maps each URL path to a screen.
@@ -71,6 +73,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (context, state) =>
                     EditEventScreen(eventId: state.pathParameters['id']!),
               ),
+              GoRoute(
+                path: 'polls/new',
+                // A kind the app does not know (a link written by hand):
+                // there is nothing to show, so back to the event.
+                redirect: (context, state) => _pollKind(state) == null
+                    ? AppRoutes.event(state.pathParameters['id']!)
+                    : null,
+                builder: (context, state) => NewPollScreen(
+                  eventId: state.pathParameters['id']!,
+                  kind: _pollKind(state)!,
+                ),
+              ),
             ],
           ),
         ],
@@ -115,3 +129,10 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+/// The kind of poll in the `kind` query parameter, or `null` if it is missing
+/// or unknown.
+PollKind? _pollKind(GoRouterState state) {
+  final value = state.uri.queryParameters['kind'];
+  return PollKind.values.where((kind) => kind.dbValue == value).firstOrNull;
+}

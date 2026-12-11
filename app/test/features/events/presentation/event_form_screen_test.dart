@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
@@ -7,9 +9,14 @@ import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/places/domain/place.dart';
+import 'package:rumbo/features/polls/domain/poll.dart';
+import 'package:rumbo/features/polls/domain/poll_choice.dart';
+import 'package:rumbo/features/polls/domain/poll_failure.dart';
+import 'package:rumbo/features/polls/domain/poll_kind.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
+import '../../../helpers/fake_polls_repository.dart';
 
 final _title = find.widgetWithText(TextFormField, 'Título');
 final _description = find.widgetWithText(
@@ -217,10 +224,15 @@ void main() {
   });
 
   group('editing', () {
+    late FakePollsRepository polls;
+
+    setUp(() => polls = FakePollsRepository());
+
     Future<void> openEdit(WidgetTester tester) => pumpAppAt(
       tester,
       auth,
       events: events,
+      polls: polls,
       location: '/events/event-1/edit',
     );
 
@@ -275,6 +287,97 @@ void main() {
         find.text('Solo quien organiza la quedada puede editarla.'),
         findsOneWidget,
       );
+    });
+
+    group('with a poll', () {
+      testWidgets('an open date poll locks the dates', (tester) async {
+        events.events = [testEvent(undated: true)];
+        polls.polls['event-1'] = [testDatePoll()];
+        await openEdit(tester);
+
+        expect(find.text('Fecha en votación'), findsOneWidget);
+        expect(find.text('Se decidirá al cerrar la votación.'), findsOneWidget);
+        expect(find.byType(SwitchListTile), findsNothing);
+        // The place is not being voted: it can still be chosen.
+        expect(find.text('Elige un lugar'), findsOneWidget);
+        await tester.enterText(_title, 'Cena de Navidad');
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(events.updated!.title, 'Cena de Navidad');
+        expect(events.updated!.startsAt, isNull);
+        expect(events.updated!.endsAt, isNull);
+      });
+
+      testWidgets('an open place poll locks the place', (tester) async {
+        events.events = [testEvent()];
+        polls.polls['event-1'] = [
+          Poll(
+            id: 'poll-2',
+            eventId: 'event-1',
+            kind: PollKind.place,
+            closesAt: DateTime.utc(2099, 1, 10, 19),
+            options: [
+              for (final (i, name) in ['Casa de Ana', 'Bar Pepe'].indexed)
+                PollOption(
+                  id: 'option-$i',
+                  position: i + 1,
+                  choice: PlaceChoice(Place(name: name)),
+                  votes: const [],
+                ),
+            ],
+          ),
+        ];
+        await openEdit(tester);
+
+        expect(find.text('Sitio en votación'), findsOneWidget);
+        expect(find.text('Elige un lugar'), findsNothing);
+        expect(find.byType(SwitchListTile), findsOneWidget);
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(events.updated!.place, isNull);
+      });
+
+      testWidgets('a closed poll locks nothing', (tester) async {
+        events.events = [testEvent()];
+        polls.polls['event-1'] = [
+          testDatePoll(closedAt: DateTime.utc(2099, 1, 10, 19)),
+        ];
+        await openEdit(tester);
+
+        expect(find.text('Fecha en votación'), findsNothing);
+        expect(find.byType(SwitchListTile), findsOneWidget);
+      });
+
+      testWidgets('the form waits for the polls', (tester) async {
+        events.events = [testEvent()];
+        await pumpAppAt(tester, auth, events: events, polls: polls);
+        polls.fetchPending = Completer();
+        // Not settled: the progress indicator never stops.
+        await goTo(tester, '/events/event-1/edit', settle: false);
+
+        expect(find.byType(EventFormScreen), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(
+          find.text('Solo quien organiza la quedada puede editarla.'),
+          findsNothing,
+        );
+
+        polls.fetchPending!.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(EventFormScreen), findsOneWidget);
+      });
+
+      testWidgets('polls that fail to load can be retried', (tester) async {
+        events.events = [testEvent()];
+        polls.failure = PollFailure.network;
+        await openEdit(tester);
+
+        expect(find.text('No hemos podido cargar la quedada.'), findsOneWidget);
+        polls.failure = null;
+        await _tap(tester, find.text('Reintentar'));
+
+        expect(find.byType(EventFormScreen), findsOneWidget);
+      });
     });
   });
 }

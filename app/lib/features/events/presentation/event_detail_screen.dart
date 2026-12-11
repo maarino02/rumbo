@@ -19,6 +19,9 @@ import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/invitation.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
+import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/presentation/event_polls.dart';
+import 'package:rumbo/features/polls/presentation/poll_providers.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
 /// One event: its data, the user's answer and who is coming.
@@ -38,10 +41,11 @@ class EventDetailScreen extends ConsumerWidget {
       body: SafeArea(
         child: switch (event) {
           AsyncValue(:final value?) => RefreshIndicator(
-            // Both requests at once; the indicator spins until both end.
+            // All the requests at once; the indicator spins until they end.
             onRefresh: () => Future.wait([
               ref.refresh(eventProvider(eventId).future),
               ref.refresh(eventMembersProvider(eventId).future),
+              ref.refresh(eventPollsProvider(eventId).future),
             ]),
             child: _EventContent(value),
           ),
@@ -201,6 +205,22 @@ class _EventContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final members = ref.watch(eventMembersProvider(event.id));
+    // Empty while loading or if it failed: the header then says "por
+    // decidir", and the polls section shows its own state.
+    final pollsValue = ref.watch(eventPollsProvider(event.id)).value;
+    final polls = pollsValue ?? const [];
+    // The organizer can open a poll for what the event lacks, as the database
+    // allows. Not until the polls are loaded: an open one would make the
+    // database reject a second one.
+    final canPropose =
+        pollsValue != null &&
+        event.organizerId == ref.watch(currentUserProvider)?.id;
+    final proposeDates =
+        canPropose &&
+        event.startsAt == null &&
+        !isDeciding(polls, PollKind.date);
+    final proposePlaces =
+        canPropose && event.place == null && !isDeciding(polls, PollKind.place);
     final place = event.place;
     final placeName = place?.name;
     final description = event.description;
@@ -210,11 +230,41 @@ class _EventContent extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.event),
           title: Text(
-            formatEventDates(event.startsAt, event.endsAt, DateTime.now()),
+            event.startsAt == null && isDeciding(polls, PollKind.date)
+                ? 'Fecha en votación'
+                : formatEventDates(
+                    event.startsAt,
+                    event.endsAt,
+                    DateTime.now(),
+                  ),
           ),
+          trailing: proposeDates
+              ? TextButton(
+                  onPressed: () => context.go(
+                    AppRoutes.newPoll(event.id, PollKind.date.dbValue),
+                  ),
+                  child: const Text('Proponer fechas'),
+                )
+              : null,
         ),
         if (placeName != null)
-          ListTile(leading: const Icon(Icons.place), title: Text(placeName)),
+          ListTile(leading: const Icon(Icons.place), title: Text(placeName))
+        else if (place == null && isDeciding(polls, PollKind.place))
+          const ListTile(
+            leading: Icon(Icons.place),
+            title: Text('Sitio en votación'),
+          )
+        else if (proposePlaces)
+          ListTile(
+            leading: const Icon(Icons.place),
+            title: const Text('Sitio por decidir'),
+            trailing: TextButton(
+              onPressed: () => context.go(
+                AppRoutes.newPoll(event.id, PollKind.place.dbValue),
+              ),
+              child: const Text('Proponer sitios'),
+            ),
+          ),
         if (place != null && place.hasCoordinates)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -227,6 +277,15 @@ class _EventContent extends ConsumerWidget {
           ),
         if (description != null)
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
+        EventPolls(
+          eventId: event.id,
+          organizerId: event.organizerId,
+          // Who voted, by user id: the members are already loaded.
+          profiles: {
+            for (final member in members.value ?? const <EventMember>[])
+              member.profile.id: member.profile,
+          },
+        ),
         const Divider(),
         _Invite(event),
         const Divider(),

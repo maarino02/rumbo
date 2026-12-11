@@ -14,6 +14,13 @@ abstract final class AppRoutes {
   /// The form to edit an event.
   static String editEvent(String id) => '/events/$id/edit';
 
+  /// The form to open a poll of [kind] (`date` or `place`, as
+  /// `PollKind.dbValue`) in an event.
+  static String newPoll(String id, String kind) => Uri(
+    path: '/events/$id/polls/new',
+    queryParameters: {'kind': kind},
+  ).toString();
+
   /// Where invitation links lead, with the code in the `code` query
   /// parameter. Shared links end in `/invite/`: the router ignores the
   /// trailing slash.

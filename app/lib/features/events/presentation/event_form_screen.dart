@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/presentation/widgets/date_time_field.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
@@ -22,10 +23,21 @@ const defaultEventLength = Duration(hours: 2);
 /// Form to create an event or, given [event], to edit it: title,
 /// description, place and dates.
 class EventFormScreen extends ConsumerStatefulWidget {
-  const EventFormScreen({this.event, super.key});
+  const EventFormScreen({
+    this.event,
+    this.datesLocked = false,
+    this.placeLocked = false,
+    super.key,
+  });
 
   /// The event to edit, or `null` to create a new one.
   final Event? event;
+
+  /// Whether an open poll is deciding the dates or the place. The database
+  /// rejects changing them meanwhile, so the form shows them read-only and
+  /// sends them as they were.
+  final bool datesLocked;
+  final bool placeLocked;
 
   @override
   ConsumerState<EventFormScreen> createState() => _EventFormScreenState();
@@ -86,13 +98,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   Future<void> _pickStart() async {
     final now = DateTime.now();
-    final picked = await _pickDateTime(
+    final picked = await pickDateTime(
+      context,
       initial: _startsAt ?? DateTime(now.year, now.month, now.day, 20),
       // A new event starts today or later; an existing one may be corrected
       // to any date, even a past one.
       firstDate: _isNew ? now : DateTime(now.year - 5),
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       // The end moves with the start and keeps the length of the event.
       final length = switch ((_startsAt, _endsAt)) {
@@ -107,42 +120,21 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   }
 
   Future<void> _pickEnd() async {
-    final picked = await _pickDateTime(
+    final picked = await pickDateTime(
+      context,
       initial: _endsAt!,
       firstDate: _startsAt!,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     setState(() {
       _endsAt = picked;
       _endError = null;
     });
   }
 
-  /// A date and then a time; `null` if the user closes either picker.
-  Future<DateTime?> _pickDateTime({
-    required DateTime initial,
-    required DateTime firstDate,
-  }) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: firstDate,
-      lastDate: DateTime(firstDate.year + 5),
-    );
-    // After an await the screen may be gone: its context is no longer
-    // valid, so check `mounted` before using it again.
-    if (date == null || !mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-    );
-    if (time == null) return null;
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
-  }
-
   /// Checks the dates and shows their errors. Returns whether they are valid.
   bool _validateDates() {
-    if (_undated) return true;
+    if (_undated || widget.datesLocked) return true;
     final startError = validateEventStart(
       _startsAt,
       DateTime.now(),
@@ -252,41 +244,52 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                       validator: validateDescription,
                     ),
                     const SizedBox(height: 16),
-                    _PlaceField(
-                      place: _place,
-                      onPick: _pickPlace,
-                      onRemove: () => setState(() => _place = null),
-                    ),
+                    if (widget.placeLocked)
+                      const _Locked(
+                        icon: Icons.place,
+                        title: 'Sitio en votación',
+                      )
+                    else
+                      _PlaceField(
+                        place: _place,
+                        onPick: _pickPlace,
+                        onRemove: () => setState(() => _place = null),
+                      ),
                     const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Fecha por decidir'),
-                      value: _undated,
-                      onChanged: (value) => setState(() {
-                        _undated = value;
-                        _startError = null;
-                        _endError = null;
-                      }),
-                    ),
-                    if (!_undated) ...[
+                    if (widget.datesLocked)
+                      const _Locked(
+                        icon: Icons.event,
+                        title: 'Fecha en votación',
+                      )
+                    else
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Fecha por decidir'),
+                        value: _undated,
+                        onChanged: (value) => setState(() {
+                          _undated = value;
+                          _startError = null;
+                          _endError = null;
+                        }),
+                      ),
+                    if (!_undated && !widget.datesLocked) ...[
                       const SizedBox(height: 8),
-                      _DateTimeField(
+                      DateTimeField(
                         label: 'Empieza',
-                        value: _startsAt,
-                        placeholder: 'Elige cuándo empieza',
+                        text: switch (_startsAt) {
+                          final startsAt? => formatEventDateTime(startsAt, now),
+                          null => 'Elige cuándo empieza',
+                        },
                         error: _startError,
-                        now: now,
                         onTap: _pickStart,
                       ),
                       // The end exists only once there is a start to follow.
                       if (_endsAt != null) ...[
                         const SizedBox(height: 16),
-                        _DateTimeField(
+                        DateTimeField(
                           label: 'Termina',
-                          value: _endsAt,
-                          placeholder: '',
+                          text: formatEventDateTime(_endsAt!, now),
                           error: _endError,
-                          now: now,
                           onTap: _pickEnd,
                         ),
                       ],
@@ -306,49 +309,6 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A date and time that is chosen with the pickers, drawn like the text
-/// fields around it (label, value, error).
-class _DateTimeField extends StatelessWidget {
-  const _DateTimeField({
-    required this.label,
-    required this.value,
-    required this.placeholder,
-    required this.error,
-    required this.now,
-    required this.onTap,
-  });
-
-  final String label;
-  final DateTime? value;
-  final String placeholder;
-  final String? error;
-  final DateTime now;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = switch (value) {
-      final value? => formatEventDateTime(value, now),
-      null => placeholder,
-    };
-    // Announced as a button that opens the pickers.
-    return Semantics(
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        child: InputDecorator(
-          decoration: InputDecoration(
-            labelText: label,
-            errorText: error,
-            suffixIcon: const Icon(Icons.event),
-          ),
-          child: Text(text),
         ),
       ),
     );
@@ -409,4 +369,21 @@ class _PlaceField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What an open poll is deciding, instead of its fields: it cannot change
+/// until the poll closes.
+class _Locked extends StatelessWidget {
+  const _Locked({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: const Text('Se decidirá al cerrar la votación.'),
+  );
 }

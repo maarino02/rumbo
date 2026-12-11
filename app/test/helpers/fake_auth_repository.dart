@@ -14,10 +14,12 @@ import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/places/data/place_search_repository.dart';
+import 'package:rumbo/features/polls/data/polls_repository.dart';
 import 'package:rumbo/features/profile/data/profile_repository.dart';
 
 import 'fake_events_repository.dart';
 import 'fake_place_search_repository.dart';
+import 'fake_polls_repository.dart';
 import 'fake_profile_repository.dart';
 import 'fake_tile_provider.dart';
 
@@ -131,6 +133,7 @@ ProviderScope appWith(
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
   FakePlaceSearchRepository? places,
+  FakePollsRepository? polls,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -149,6 +152,7 @@ ProviderScope appWith(
     placeSearchRepositoryProvider.overrideWithValue(
       places ?? FakePlaceSearchRepository(),
     ),
+    pollsRepositoryProvider.overrideWithValue(polls ?? FakePollsRepository()),
     ...overrides,
   ],
   child: const RumboApp(),
@@ -163,6 +167,7 @@ Future<void> pumpAppAt(
   FakeProfileRepository? profiles,
   FakeEventsRepository? events,
   FakePlaceSearchRepository? places,
+  FakePollsRepository? polls,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -171,6 +176,7 @@ Future<void> pumpAppAt(
       profiles: profiles,
       events: events,
       places: places,
+      polls: polls,
       overrides: overrides,
     ),
   );
