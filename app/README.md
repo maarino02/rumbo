@@ -11,7 +11,7 @@ The code in `lib/` is organized by feature, not by type of file:
 lib/
 ├── main.dart          # entry point
 ├── app/               # app-wide setup: root widget, router, theme
-├── core/              # shared by several features: config, Supabase client, widgets, map
+├── core/              # shared by several features: config, Supabase client, clock, widgets, map
 └── features/
     └── <feature>/
         ├── data/          # repositories: the only layer that talks to Supabase
