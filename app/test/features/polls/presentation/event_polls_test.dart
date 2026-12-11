@@ -313,4 +313,112 @@ void main() {
       expect(find.text('Proponer sitios'), findsNothing);
     });
   });
+
+  group('the menu of a poll', () {
+    /// Opens the ⋮ menu of the only poll and taps [label].
+    Future<void> choose(WidgetTester tester, String label) async {
+      await tester.tap(find.byTooltip('Opciones de la votación'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('only the organizer has it', (tester) async {
+      events.events = [testEvent(undated: true, organizerId: 'user-2')];
+      await openEvent(tester);
+
+      expect(find.byTooltip('Opciones de la votación'), findsNothing);
+    });
+
+    testWidgets('closing applies the result to the event', (tester) async {
+      await openEvent(tester);
+
+      await choose(tester, 'Cerrar ahora');
+      expect(find.text('¿Cerrar la votación ahora?'), findsOneWidget);
+      // What the database does when it closes the poll: the event gets the
+      // date of the winner.
+      events.events = [testEvent()];
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      expect(polls.closed, ['poll-1']);
+      expect(find.text('Votación cerrada'), findsOneWidget);
+      expect(find.text('Cerrada'), findsOneWidget);
+      expect(find.text('Ganadora · 1 voto'), findsOneWidget);
+      // The event was fetched again: the header shows its date. Without
+      // fetching it, it would say "por decidir" (the poll no longer decides).
+      // The text of the date alone proves nothing: the winner shows it too.
+      expect(find.text('Fecha en votación'), findsNothing);
+      expect(find.text('Fecha por decidir'), findsNothing);
+      expect(find.textContaining('jue, 15 ene 2099'), findsNWidgets(2));
+    });
+
+    testWidgets('a closed poll can be deleted but not closed', (tester) async {
+      events.events = [testEvent()];
+      polls.polls['event-1'] = [
+        testDatePoll(
+          closedAt: DateTime.utc(2099, 1, 10, 19),
+          winningOptionId: 'poll-1-option-1',
+        ),
+      ];
+      await openEvent(tester);
+
+      await tester.tap(find.byTooltip('Opciones de la votación'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cerrar ahora'), findsNothing);
+      await tester.tap(find.text('Borrar votación'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Se perderán sus votos. La quedada conserva la fecha elegida.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('deleting removes the poll', (tester) async {
+      await openEvent(tester);
+
+      await choose(tester, 'Borrar votación');
+      expect(find.text('Se perderán sus votos.'), findsOneWidget);
+      await tester.tap(find.text('Borrar'));
+      await tester.pumpAndSettle();
+
+      expect(polls.deleted, ['poll-1']);
+      expect(find.text('Votación borrada'), findsOneWidget);
+      expect(find.text('¿Qué día quedamos?'), findsNothing);
+      // Nothing deciding the date any more.
+      expect(find.text('Proponer fechas'), findsOneWidget);
+    });
+
+    testWidgets('cancelling does nothing', (tester) async {
+      await openEvent(tester);
+
+      await choose(tester, 'Borrar votación');
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(polls.deleted, isEmpty);
+      expect(find.text('¿Qué día quedamos?'), findsOneWidget);
+    });
+
+    testWidgets('a poll deleted meanwhile is reported and reloaded', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      final fetches = polls.fetches;
+      polls.failure = PollFailure.notFound;
+
+      await choose(tester, 'Cerrar ahora');
+      await tester.tap(find.text('Cerrar'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(pollFailureMessage(PollFailure.notFound)),
+        findsOneWidget,
+      );
+      expect(polls.fetches, greaterThan(fetches));
+    });
+  });
 }

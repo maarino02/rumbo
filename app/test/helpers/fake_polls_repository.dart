@@ -58,6 +58,9 @@ class FakePollsRepository extends Fake implements PollsRepository {
   /// When set, votes wait for it, to see the option while saving.
   Completer<void>? pending;
 
+  /// When set, reading the polls waits for it, to see the screens loading.
+  Completer<void>? fetchPending;
+
   /// How many times the polls were read.
   int fetches = 0;
 
@@ -77,6 +80,7 @@ class FakePollsRepository extends Fake implements PollsRepository {
   @override
   Future<List<Poll>> fetchPolls(String eventId) async {
     fetches++;
+    await fetchPending?.future;
     if (failure case final failure?) throw failure;
     return [...?polls[eventId]];
   }
@@ -117,6 +121,56 @@ class FakePollsRepository extends Fake implements PollsRepository {
       ),
     ];
     return id;
+  }
+
+  /// The ids of the polls closed with [closeNow] and deleted with
+  /// [deletePoll], in order.
+  final closed = <String>[];
+  final deleted = <String>[];
+
+  /// Closes the poll as the database would: the option with most votes wins
+  /// (the first one on a tie, enough for these tests); none if nobody voted.
+  @override
+  Future<void> closeNow(String pollId) async {
+    if (failure case final failure?) throw failure;
+    closed.add(pollId);
+    for (final MapEntry(:key, :value) in polls.entries) {
+      polls[key] = [
+        for (final poll in value)
+          if (poll.id != pollId) poll else _closed(poll),
+      ];
+    }
+  }
+
+  static Poll _closed(Poll poll) {
+    PollOption? winner;
+    for (final option in poll.options) {
+      if (option.votes.isNotEmpty &&
+          option.votes.length > (winner?.votes.length ?? 0)) {
+        winner = option;
+      }
+    }
+    return Poll(
+      id: poll.id,
+      eventId: poll.eventId,
+      kind: poll.kind,
+      closesAt: poll.closesAt,
+      closedAt: DateTime.utc(2099),
+      winningOptionId: winner?.id,
+      options: poll.options,
+    );
+  }
+
+  @override
+  Future<void> deletePoll(String pollId) async {
+    if (failure case final failure?) throw failure;
+    deleted.add(pollId);
+    for (final MapEntry(:key, :value) in polls.entries) {
+      polls[key] = [
+        for (final poll in value)
+          if (poll.id != pollId) poll,
+      ];
+    }
   }
 
   @override

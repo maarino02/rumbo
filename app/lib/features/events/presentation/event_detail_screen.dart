@@ -279,6 +279,7 @@ class _EventContent extends ConsumerWidget {
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
         EventPolls(
           eventId: event.id,
+          organizerId: event.organizerId,
           // Who voted, by user id: the members are already loaded.
           profiles: {
             for (final member in members.value ?? const <EventMember>[])

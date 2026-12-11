@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/core/clock_provider.dart';
+import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/polls/domain/poll.dart';
@@ -19,16 +20,23 @@ import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart'
 ///
 /// [profiles] are the members of the event by user id, to show who voted. A
 /// voter is always a member: the database takes back the votes of whoever
-/// leaves.
+/// leaves. The organizer ([organizerId]) can also close and delete polls.
 class EventPolls extends ConsumerWidget {
-  const EventPolls({required this.eventId, required this.profiles, super.key});
+  const EventPolls({
+    required this.eventId,
+    required this.organizerId,
+    required this.profiles,
+    super.key,
+  });
 
   final String eventId;
+  final String organizerId;
   final Map<String, Profile> profiles;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final polls = ref.watch(eventPollsProvider(eventId));
+    final isOrganizer = ref.watch(currentUserProvider)?.id == organizerId;
     return switch (polls) {
       AsyncValue(:final value?) when value.isEmpty => const SizedBox.shrink(),
       AsyncValue(:final value?) => Column(
@@ -41,7 +49,7 @@ class EventPolls extends ConsumerWidget {
             ...value.where((poll) => !poll.isClosed),
             ...value.where((poll) => poll.isClosed),
           ])
-            _PollCard(poll: poll, profiles: profiles),
+            _PollCard(poll: poll, profiles: profiles, isOrganizer: isOrganizer),
         ],
       ),
       AsyncError() => ListTile(
@@ -85,10 +93,15 @@ class _SectionTitle extends StatelessWidget {
 /// that redraws the card when its closing time comes, so its options stop
 /// taking votes even if the screen stays open.
 class _PollCard extends ConsumerStatefulWidget {
-  const _PollCard({required this.poll, required this.profiles});
+  const _PollCard({
+    required this.poll,
+    required this.profiles,
+    required this.isOrganizer,
+  });
 
   final Poll poll;
   final Map<String, Profile> profiles;
+  final bool isOrganizer;
 
   @override
   ConsumerState<_PollCard> createState() => _PollCardState();
@@ -183,6 +196,7 @@ class _PollCardState extends ConsumerState<_PollCard> {
                 style: theme.textTheme.titleMedium,
               ),
               subtitle: Text(status),
+              trailing: widget.isOrganizer ? _PollMenu(poll: poll) : null,
             ),
             for (final option in poll.options)
               if (poll.isClosed)
@@ -317,3 +331,106 @@ Widget? _choiceIcon(PollChoice choice) => switch (choice) {
   ),
   _ => null,
 };
+
+enum _PollAction { close, delete }
+
+/// The ⋮ menu of a poll, for the organizer: close it now while it is not
+/// closed, and delete it. Both ask first: neither can be undone.
+class _PollMenu extends ConsumerWidget {
+  const _PollMenu({required this.poll});
+
+  final Poll poll;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<_PollAction>(
+      tooltip: 'Opciones de la votación',
+      onSelected: (action) => switch (action) {
+        _PollAction.close => _close(context, ref),
+        _PollAction.delete => _delete(context, ref),
+      },
+      itemBuilder: (context) => [
+        // Also when its time is up but the job has not closed it yet.
+        if (!poll.isClosed)
+          const PopupMenuItem(
+            value: _PollAction.close,
+            child: Text('Cerrar ahora'),
+          ),
+        const PopupMenuItem(
+          value: _PollAction.delete,
+          child: Text('Borrar votación'),
+        ),
+      ],
+    );
+  }
+
+  bool get _isDate => poll.kind == PollKind.date;
+
+  Future<void> _close(BuildContext context, WidgetRef ref) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Cerrar la votación ahora?',
+      message: _isDate
+          ? 'Ganará la opción más votada y pasará a ser la fecha de la '
+                'quedada.'
+          : 'Ganará la opción más votada y pasará a ser el lugar de la '
+                'quedada.',
+      confirmLabel: 'Cerrar',
+    );
+    if (!confirmed || !context.mounted) return;
+    await _run(
+      context,
+      ref,
+      (notifier) => notifier.closeNow(poll.id),
+      done: 'Votación cerrada',
+    );
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Borrar la votación?',
+      message: [
+        'Se perderán sus votos.',
+        if (poll.isClosed)
+          _isDate
+              ? 'La quedada conserva la fecha elegida.'
+              : 'La quedada conserva el lugar elegido.',
+      ].join(' '),
+      confirmLabel: 'Borrar',
+    );
+    if (!confirmed || !context.mounted) return;
+    await _run(
+      context,
+      ref,
+      (notifier) => notifier.deletePoll(poll.id),
+      done: 'Votación borrada',
+    );
+  }
+
+  /// Runs [action] and tells how it went. If the poll no longer exists
+  /// (deleted by someone else meanwhile), the list is fetched again.
+  Future<void> _run(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function(EventPollsNotifier notifier) action, {
+    required String done,
+  }) async {
+    // Taken before the await: the card may be gone after it.
+    final messenger = ScaffoldMessenger.of(context);
+    final provider = eventPollsProvider(poll.eventId);
+    try {
+      await action(ref.read(provider.notifier));
+    } on PollFailure catch (failure) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(pollFailureMessage(failure))),
+      );
+      // ref belongs to this widget: not usable once it is gone.
+      if (failure == PollFailure.notFound && context.mounted) {
+        ref.invalidate(provider);
+      }
+      return;
+    }
+    messenger.showSnackBar(SnackBar(content: Text(done)));
+  }
+}
