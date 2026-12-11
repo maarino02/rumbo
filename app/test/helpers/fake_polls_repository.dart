@@ -61,6 +61,17 @@ class FakePollsRepository extends Fake implements PollsRepository {
   /// How many times the polls were read.
   int fetches = 0;
 
+  /// The arguments of every [createPoll], in order.
+  final created =
+      <
+        ({
+          String eventId,
+          PollKind kind,
+          DateTime closesAt,
+          List<PollChoice> choices,
+        })
+      >[];
+
   var _nextVote = 0;
 
   @override
@@ -68,6 +79,44 @@ class FakePollsRepository extends Fake implements PollsRepository {
     fetches++;
     if (failure case final failure?) throw failure;
     return [...?polls[eventId]];
+  }
+
+  @override
+  Future<String> createPoll({
+    required String eventId,
+    required PollKind kind,
+    required DateTime closesAt,
+    required List<PollChoice> choices,
+  }) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    created.add((
+      eventId: eventId,
+      kind: kind,
+      closesAt: closesAt,
+      choices: choices,
+    ));
+    final id = 'created-${created.length}';
+    // Saved as the database would, so the event screen shows it.
+    polls[eventId] = [
+      ...?polls[eventId],
+      Poll(
+        id: id,
+        eventId: eventId,
+        kind: kind,
+        closesAt: closesAt.toUtc(),
+        options: [
+          for (final (index, choice) in choices.indexed)
+            PollOption(
+              id: '$id-option-${index + 1}',
+              position: index + 1,
+              choice: choice,
+              votes: const [],
+            ),
+        ],
+      ),
+    ];
+    return id;
   }
 
   @override

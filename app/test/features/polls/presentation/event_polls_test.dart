@@ -268,4 +268,49 @@ void main() {
     // Still deciding until the job closes it.
     expect(find.text('Fecha en votación'), findsOneWidget);
   });
+
+  group('proposing a poll', () {
+    testWidgets('the organizer proposes what the event lacks', (tester) async {
+      polls.polls.clear();
+      await openEvent(tester);
+
+      expect(find.text('Sitio por decidir'), findsOneWidget);
+      expect(find.text('Proponer sitios'), findsOneWidget);
+      await tester.tap(find.text('Proponer fechas'));
+      await tester.pumpAndSettle();
+
+      expect(currentLocation(tester).path, '/events/event-1/polls/new');
+      expect(currentLocation(tester).queryParameters, {'kind': 'date'});
+      // A sub-route of the event: back goes to it.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(currentLocation(tester).path, '/events/event-1');
+    });
+
+    testWidgets('not while a poll of that kind is open', (tester) async {
+      await openEvent(tester);
+
+      expect(find.text('Proponer fechas'), findsNothing);
+      expect(find.text('Proponer sitios'), findsOneWidget);
+    });
+
+    testWidgets('not what the event already has', (tester) async {
+      polls.polls.clear();
+      events.events = [testEvent(place: const Place(name: 'Casa de Ana'))];
+      await openEvent(tester);
+
+      expect(find.text('Proponer fechas'), findsNothing);
+      expect(find.text('Proponer sitios'), findsNothing);
+    });
+
+    testWidgets('an attendee cannot propose', (tester) async {
+      polls.polls.clear();
+      events.events = [testEvent(undated: true, organizerId: 'user-2')];
+      await openEvent(tester);
+
+      expect(find.text('Fecha por decidir'), findsOneWidget);
+      expect(find.text('Proponer fechas'), findsNothing);
+      expect(find.text('Proponer sitios'), findsNothing);
+    });
+  });
 }

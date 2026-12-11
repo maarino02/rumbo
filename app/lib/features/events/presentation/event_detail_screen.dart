@@ -207,7 +207,20 @@ class _EventContent extends ConsumerWidget {
     final members = ref.watch(eventMembersProvider(event.id));
     // Empty while loading or if it failed: the header then says "por
     // decidir", and the polls section shows its own state.
-    final polls = ref.watch(eventPollsProvider(event.id)).value ?? const [];
+    final pollsValue = ref.watch(eventPollsProvider(event.id)).value;
+    final polls = pollsValue ?? const [];
+    // The organizer can open a poll for what the event lacks, as the database
+    // allows. Not until the polls are loaded: an open one would make the
+    // database reject a second one.
+    final canPropose =
+        pollsValue != null &&
+        event.organizerId == ref.watch(currentUserProvider)?.id;
+    final proposeDates =
+        canPropose &&
+        event.startsAt == null &&
+        !isDeciding(polls, PollKind.date);
+    final proposePlaces =
+        canPropose && event.place == null && !isDeciding(polls, PollKind.place);
     final place = event.place;
     final placeName = place?.name;
     final description = event.description;
@@ -225,6 +238,14 @@ class _EventContent extends ConsumerWidget {
                     DateTime.now(),
                   ),
           ),
+          trailing: proposeDates
+              ? TextButton(
+                  onPressed: () => context.go(
+                    AppRoutes.newPoll(event.id, PollKind.date.dbValue),
+                  ),
+                  child: const Text('Proponer fechas'),
+                )
+              : null,
         ),
         if (placeName != null)
           ListTile(leading: const Icon(Icons.place), title: Text(placeName))
@@ -232,6 +253,17 @@ class _EventContent extends ConsumerWidget {
           const ListTile(
             leading: Icon(Icons.place),
             title: Text('Sitio en votación'),
+          )
+        else if (proposePlaces)
+          ListTile(
+            leading: const Icon(Icons.place),
+            title: const Text('Sitio por decidir'),
+            trailing: TextButton(
+              onPressed: () => context.go(
+                AppRoutes.newPoll(event.id, PollKind.place.dbValue),
+              ),
+              child: const Text('Proponer sitios'),
+            ),
           ),
         if (place != null && place.hasCoordinates)
           Padding(

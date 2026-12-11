@@ -109,6 +109,10 @@ void main() {
 
       // Only attendees have the button: not the organizer herself.
       expect(find.byTooltip('Opciones de Ana'), findsNothing);
+      // Below the bottom of the test screen: scroll to it, and draw the
+      // frame where it has moved before tapping it.
+      await tester.ensureVisible(find.byTooltip('Opciones de Luis'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Opciones de Luis'));
       await tester.pumpAndSettle();
       await _tap(tester, 'Quitar de la quedada');
