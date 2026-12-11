@@ -159,7 +159,7 @@ ProviderScope appWith(
 );
 
 /// Starts the app with [repository] and opens [location], as if the user had
-/// typed it in the browser.
+/// typed it in the browser. [settle] as in [goTo].
 Future<void> pumpAppAt(
   WidgetTester tester,
   FakeAuthRepository repository, {
@@ -169,6 +169,7 @@ Future<void> pumpAppAt(
   FakePlaceSearchRepository? places,
   FakePollsRepository? polls,
   List<Override> overrides = const [],
+  bool settle = true,
 }) async {
   await tester.pumpWidget(
     appWith(
@@ -180,7 +181,7 @@ Future<void> pumpAppAt(
       overrides: overrides,
     ),
   );
-  await goTo(tester, location);
+  await goTo(tester, location, settle: settle);
 }
 
 /// Navigates as if the user had typed [location] in the browser.

@@ -1,9 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/polls/domain/poll.dart';
 import 'package:rumbo/features/polls/domain/poll_choice.dart';
 import 'package:rumbo/features/polls/domain/poll_failure.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/domain/polls_change.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final pollsRepositoryProvider = Provider<PollsRepository>(
@@ -42,6 +46,85 @@ class PollsRepository {
         .order('created_at', ascending: true);
     return rows.map(Poll.fromJson).toList();
   });
+
+  /// The changes to the polls of an event, as they happen (ADR-0003).
+  ///
+  /// Listening opens a Realtime channel and cancelling closes it. The first
+  /// change is always [PollsSubscribed], once the server confirms the
+  /// subscription: load the polls after it, not before, so that nothing that
+  /// happens in between is missed. If the connection drops, the client joins
+  /// again on its own and [PollsSubscribed] comes again.
+  ///
+  /// Realtime checks the read policies before sending an insert or an
+  /// update, so only members get them. Deletes cannot be checked nor
+  /// filtered: they arrive for every event, carrying only an opaque id.
+  Stream<PollsChange> watchPolls(String eventId) {
+    // `late`: assigned in onListen, before anything reads it.
+    late final RealtimeChannel channel;
+    // A StreamController is the writing end of a Stream, like the pair of an
+    // asyncio.Queue: the channel callbacks `add` changes, and whoever
+    // listens to `stream` receives them.
+    late final StreamController<PollsChange> controller;
+    controller = StreamController<PollsChange>(
+      onListen: () {
+        final ofEvent = PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'event_id',
+          value: eventId,
+        );
+        void forward(PostgresChangePayload payload) =>
+            controller.add(pollsChangeFrom(payload));
+
+        channel = _client
+            .channel('polls:$eventId')
+            .onPostgresChanges(
+              event: PostgresChangeEvent.insert,
+              schema: 'public',
+              table: 'poll_votes',
+              filter: ofEvent,
+              callback: forward,
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.delete,
+              schema: 'public',
+              table: 'poll_votes',
+              callback: forward,
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.insert,
+              schema: 'public',
+              table: 'polls',
+              filter: ofEvent,
+              callback: forward,
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.update,
+              schema: 'public',
+              table: 'polls',
+              filter: ofEvent,
+              callback: forward,
+            )
+            .onPostgresChanges(
+              event: PostgresChangeEvent.delete,
+              schema: 'public',
+              table: 'polls',
+              callback: forward,
+            )
+            .subscribe((status, _) {
+              // Errors and timeouts are left alone: the client retries, and
+              // the data on screen stays until it succeeds.
+              if (status == RealtimeSubscribeStatus.subscribed) {
+                controller.add(const PollsSubscribed());
+              }
+            });
+      },
+      onCancel: () async {
+        await _client.removeChannel(channel);
+        await controller.close();
+      },
+    );
+    return controller.stream;
+  }
 
   /// Opens a poll of [kind] in an event with [choices], in this order, and
   /// returns its id. Only the organizer can, and only for what the event does
@@ -133,6 +216,41 @@ class PollsRepository {
       Error.throwWithStackTrace(PollFailure.network, stackTrace);
     }
   }
+
+  /// What a Realtime notice on `polls` or `poll_votes` means for the app.
+  ///
+  /// A notice it cannot read becomes [PollsChanged]: loading the polls again
+  /// is always correct, only slower.
+  @visibleForTesting
+  static PollsChange pollsChangeFrom(PostgresChangePayload payload) =>
+      // A switch on a record of two values, with patterns: a map pattern
+      // such as `{'id': final String id}` matches when the key exists and its
+      // value is a String, and binds it to `id`. Like a `match` in Python.
+      switch ((payload.table, payload.eventType)) {
+        ('poll_votes', PostgresChangeEvent.insert) =>
+          switch (payload.newRecord) {
+            {
+              'id': final String id,
+              'option_id': final String optionId,
+              'user_id': final String userId,
+            } =>
+              VoteAdded(
+                optionId: optionId,
+                vote: PollVote(id: id, userId: userId),
+              ),
+            _ => const PollsChanged(),
+          },
+        ('poll_votes', PostgresChangeEvent.delete) =>
+          switch (payload.oldRecord) {
+            {'id': final String id} => VoteRemoved(id),
+            _ => const PollsChanged(),
+          },
+        ('polls', PostgresChangeEvent.delete) => switch (payload.oldRecord) {
+          {'id': final String id} => PollRemoved(id),
+          _ => const PollsChanged(),
+        },
+        _ => const PollsChanged(),
+      };
 
   static PollFailure _toFailure(
     PostgrestException error,

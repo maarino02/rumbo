@@ -161,9 +161,7 @@ class _PollCardState extends ConsumerState<_PollCard> {
         SnackBar(content: Text(pollFailureMessage(failure))),
       );
       // Closed under the user's feet: show how it ended.
-      if (failure == PollFailure.closed) {
-        ref.invalidate(eventPollsProvider(eventId));
-      }
+      if (failure == PollFailure.closed) unawaited(notifier.reload());
     } finally {
       if (mounted) setState(() => _saving.remove(option.id));
     }
@@ -427,7 +425,7 @@ class _PollMenu extends ConsumerWidget {
       );
       // ref belongs to this widget: not usable once it is gone.
       if (failure == PollFailure.notFound && context.mounted) {
-        ref.invalidate(provider);
+        unawaited(ref.read(provider.notifier).reload());
       }
       return;
     }

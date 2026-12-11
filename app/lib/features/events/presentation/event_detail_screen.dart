@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -33,25 +35,33 @@ class EventDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final event = ref.watch(eventProvider(eventId));
+    // A deleted event keeps its last value (see below): not for the bar.
+    final shown = switch (event) {
+      AsyncError(error: EventFailure.notFound) => null,
+      _ => event.value,
+    };
     return Scaffold(
       appBar: AppBar(
-        title: Text(event.value?.title ?? ''),
-        actions: [if (event.value case final value?) _EventMenu(value)],
+        title: Text(shown?.title ?? ''),
+        actions: [if (shown != null) _EventMenu(shown)],
       ),
       body: SafeArea(
         child: switch (event) {
+          // Deleted, removed from it or never existed: RLS does not tell
+          // these apart, and neither does the screen. Before the value: an
+          // error after a value keeps it, as the event was on screen.
+          AsyncError(error: EventFailure.notFound) => const _NotFound(),
           AsyncValue(:final value?) => RefreshIndicator(
             // All the requests at once; the indicator spins until they end.
             onRefresh: () => Future.wait([
-              ref.refresh(eventProvider(eventId).future),
+              // Not refresh: that would close and open the real-time
+              // channels.
+              ref.read(eventProvider(eventId).notifier).reload(),
               ref.refresh(eventMembersProvider(eventId).future),
-              ref.refresh(eventPollsProvider(eventId).future),
+              ref.read(eventPollsProvider(eventId).notifier).reload(),
             ]),
             child: _EventContent(value),
           ),
-          // Deleted, removed from it or never existed: RLS does not tell
-          // these apart, and neither does the screen.
-          AsyncError(error: EventFailure.notFound) => const _NotFound(),
           AsyncError() => _LoadError(
             onRetry: () => ref.invalidate(eventProvider(eventId)),
           ),
@@ -132,8 +142,11 @@ class _EventMenu extends ConsumerWidget {
       return;
     }
     messenger.showSnackBar(const SnackBar(content: Text('Enlace cambiado')));
-    // The event is fetched again, with the new code in the link.
-    if (context.mounted) ref.invalidate(eventProvider(event.id));
+    // The event is fetched again, with the new code in the link, without
+    // waiting for the real-time notice.
+    if (context.mounted) {
+      unawaited(ref.read(eventProvider(event.id).notifier).reload());
+    }
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {

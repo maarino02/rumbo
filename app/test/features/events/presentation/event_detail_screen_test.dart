@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 
@@ -57,8 +61,17 @@ void main() {
   });
   tearDown(() => auth.close());
 
-  Future<void> openEvent(WidgetTester tester, [String id = 'event-1']) =>
-      pumpAppAt(tester, auth, events: events, location: '/events/$id');
+  Future<void> openEvent(
+    WidgetTester tester, [
+    String id = 'event-1',
+    bool settle = true,
+  ]) => pumpAppAt(
+    tester,
+    auth,
+    events: events,
+    location: '/events/$id',
+    settle: settle,
+  );
 
   testWidgets('opens from the list on the home screen', (tester) async {
     await pumpAppAt(tester, auth, events: events);
@@ -177,5 +190,175 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Organiza Ana'), findsOneWidget);
+  });
+
+  group('in real time', () {
+    const notFound = 'Esta quedada no existe o ya no tienes acceso.';
+
+    /// What the organizer would see after editing the title.
+    void rename(String title) => events.events = [
+      Event(
+        id: _cena.id,
+        organizerId: _cena.organizerId,
+        title: title,
+        inviteCode: _cena.inviteCode,
+        description: _cena.description,
+        startsAt: _cena.startsAt,
+        endsAt: _cena.endsAt,
+        place: _cena.place,
+      ),
+    ];
+
+    testWidgets('subscribes before loading', (tester) async {
+      await openEvent(tester);
+
+      expect(events.eventCalls, ['watch', 'fetch']);
+      expect(events.subscriptions, 1);
+    });
+
+    testWidgets('waits for the subscription to load', (tester) async {
+      events.autoSubscribe = false;
+      // Not settled: the spinner never stops, and settling would let
+      // the time pass.
+      await openEvent(tester, 'event-1', false);
+
+      expect(events.eventFetches, 0);
+      expect(find.text('Organiza Ana'), findsNothing);
+
+      events.emit(const EventSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(events.eventFetches, 1);
+      expect(find.text('Organiza Ana'), findsOneWidget);
+    });
+
+    testWidgets('without a subscription, loads anyway after a while', (
+      tester,
+    ) async {
+      events.autoSubscribe = false;
+      // Not settled: the spinner never stops, and settling would let
+      // the time pass.
+      await openEvent(tester, 'event-1', false);
+      await tester.pump(
+        EventNotifier.subscribeTimeout - const Duration(seconds: 1),
+      );
+      expect(events.eventFetches, 0);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(events.eventFetches, 1);
+      expect(find.text('Organiza Ana'), findsOneWidget);
+
+      // A late confirmation may come after changes that were missed.
+      events.emit(const EventSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(events.eventFetches, 2);
+    });
+
+    testWidgets('a changed event is loaded again, still showing the old one', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      rename('Cena de Navidad');
+      events.fetchEventPending = Completer();
+
+      events.emit(const EventUpdated());
+      await tester.pump();
+
+      expect(events.eventFetches, 2);
+      // No loading state: the event stays on screen meanwhile.
+      expect(find.text('Organiza Ana'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      events.fetchEventPending!.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cena de Navidad'), findsOneWidget);
+    });
+
+    testWidgets('changes during a load cost one more request', (tester) async {
+      events.fetchEventPending = Completer();
+      // Not settled: the spinner never stops, and settling would let
+      // the time pass.
+      await openEvent(tester, 'event-1', false);
+
+      // The load started before the change: what it reads may be old.
+      rename('Cena de Navidad');
+      events
+        ..emit(const EventUpdated())
+        ..emit(const EventUpdated());
+      await tester.pump();
+      events.fetchEventPending!.complete();
+      await tester.pumpAndSettle();
+
+      expect(events.eventFetches, 2);
+      expect(find.text('Cena de Navidad'), findsOneWidget);
+    });
+
+    testWidgets('a deleted event says so without asking', (tester) async {
+      await openEvent(tester);
+
+      events.emit(const EventDeleted());
+      await tester.pumpAndSettle();
+
+      expect(find.text(notFound), findsOneWidget);
+      // Nor in the bar: its menu would act on an event that is gone.
+      expect(find.text('Cena'), findsNothing);
+      expect(find.byIcon(Icons.more_vert), findsNothing);
+      expect(events.eventFetches, 1);
+    });
+
+    testWidgets('a reload that no longer finds it says so', (tester) async {
+      await openEvent(tester);
+      // Deleted, or the user was removed from it.
+      events.events = [];
+
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+
+      expect(find.text(notFound), findsOneWidget);
+    });
+
+    testWidgets('a failed reload keeps the event on screen', (tester) async {
+      await openEvent(tester);
+      events.failure = EventFailure.network;
+
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Organiza Ana'), findsOneWidget);
+      expect(find.text('No hemos podido cargar la quedada.'), findsNothing);
+    });
+
+    testWidgets('after a reconnection the event is loaded again', (
+      tester,
+    ) async {
+      await openEvent(tester);
+
+      events.emit(const EventSubscribed());
+      await tester.pumpAndSettle();
+
+      expect(events.eventFetches, 2);
+    });
+
+    testWidgets('pulling to refresh keeps the subscription', (tester) async {
+      await openEvent(tester);
+
+      await tester.fling(find.text('Organiza Ana'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(events.eventCalls, ['watch', 'fetch', 'fetch']);
+    });
+
+    testWidgets('leaving the event closes the subscription', (tester) async {
+      await openEvent(tester);
+
+      await goTo(tester, '/');
+
+      expect(events.eventCalls.last, 'cancel');
+      expect(events.subscriptions, 0);
+    });
   });
 }

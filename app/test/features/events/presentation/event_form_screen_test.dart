@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
@@ -13,6 +15,7 @@ import 'package:rumbo/features/polls/domain/poll.dart';
 import 'package:rumbo/features/polls/domain/poll_choice.dart';
 import 'package:rumbo/features/polls/domain/poll_failure.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/domain/polls_change.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
@@ -246,10 +249,8 @@ void main() {
       await _tap(tester, find.text('Guardar cambios'));
 
       expect(events.updated!.id, 'event-1');
-      expect(events.updated!.title, 'Cena de Navidad');
-      // The dates are kept as they were.
-      expect(events.updated!.startsAt, testEvent().startsAt!.toLocal());
-      expect(events.updated!.endsAt, testEvent().endsAt!.toLocal());
+      // Only the title: what was not changed is not sent.
+      expect(events.updated!.edit, const EventEdit(title: 'Cena de Navidad'));
       expect(find.byType(EventDetailScreen), findsOneWidget);
       expect(find.text('Cambios guardados'), findsOneWidget);
       expect(find.text('Cena de Navidad'), findsOneWidget);
@@ -265,13 +266,15 @@ void main() {
       await tester.enterText(_title, 'Cena de Navidad');
       await _tap(tester, find.text('Guardar cambios'));
 
-      expect(events.updated!.place, _plazaMayor);
+      expect(events.updated!.edit.place, isNull);
+      expect(events.events.single.place, _plazaMayor);
     });
 
     testWidgets('an event in the past can still be corrected', (tester) async {
       events.events = [testEvent(startsAt: DateTime.utc(2000))];
       await openEdit(tester);
 
+      await tester.enterText(_title, 'Cena de Navidad');
       await _tap(tester, find.text('Guardar cambios'));
 
       expect(find.text('Esa fecha ya ha pasado'), findsNothing);
@@ -303,9 +306,8 @@ void main() {
         await tester.enterText(_title, 'Cena de Navidad');
         await _tap(tester, find.text('Guardar cambios'));
 
-        expect(events.updated!.title, 'Cena de Navidad');
-        expect(events.updated!.startsAt, isNull);
-        expect(events.updated!.endsAt, isNull);
+        // Not the dates: the database would reject them.
+        expect(events.updated!.edit, const EventEdit(title: 'Cena de Navidad'));
       });
 
       testWidgets('an open place poll locks the place', (tester) async {
@@ -332,9 +334,10 @@ void main() {
         expect(find.text('Sitio en votación'), findsOneWidget);
         expect(find.text('Elige un lugar'), findsNothing);
         expect(find.byType(SwitchListTile), findsOneWidget);
+        await tester.enterText(_title, 'Cena de Navidad');
         await _tap(tester, find.text('Guardar cambios'));
 
-        expect(events.updated!.place, isNull);
+        expect(events.updated!.edit.place, isNull);
       });
 
       testWidgets('a closed poll locks nothing', (tester) async {
@@ -377,6 +380,196 @@ void main() {
         await _tap(tester, find.text('Reintentar'));
 
         expect(find.byType(EventFormScreen), findsOneWidget);
+      });
+
+      /// What the job does when the date poll closes: it closes the poll
+      /// and gives the event the date of the winner, 15 January 2099. Each
+      /// one comes with its own notice and its own reload, in any order.
+      Future<void> closeDatePoll(
+        WidgetTester tester, {
+        required bool eventFirst,
+      }) async {
+        polls.polls['event-1'] = [
+          testDatePoll(
+            closedAt: DateTime.utc(2099, 1, 10, 19),
+            winningOptionId: 'poll-1-option-1',
+          ),
+        ];
+        events.events = [testEvent()];
+        if (eventFirst) {
+          events.emit(const EventUpdated());
+          await tester.pumpAndSettle();
+          polls.emit(const PollsChanged());
+        } else {
+          polls.emit(const PollsChanged());
+          await tester.pumpAndSettle();
+          events.emit(const EventUpdated());
+        }
+        await tester.pumpAndSettle();
+      }
+
+      for (final eventFirst in [false, true]) {
+        testWidgets('a poll that closes meanwhile keeps its date '
+            '(${eventFirst ? 'event' : 'poll'} loaded first)', (tester) async {
+          events.events = [testEvent(undated: true)];
+          polls.polls['event-1'] = [testDatePoll()];
+          await openEdit(tester);
+          await tester.enterText(_description, 'Trae postre');
+
+          await closeDatePoll(tester, eventFirst: eventFirst);
+
+          // The form shows the winner, and what was written stays.
+          expect(find.text('Fecha en votación'), findsNothing);
+          expect(
+            tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+            isFalse,
+          );
+          expect(find.textContaining('15 ene 2099'), findsNWidgets(2));
+          expect(find.text('Trae postre'), findsOneWidget);
+
+          await _tap(tester, find.text('Guardar cambios'));
+
+          expect(
+            events.updated!.edit,
+            const EventEdit(description: 'Trae postre'),
+          );
+          expect(events.events.single.startsAt, testEvent().startsAt);
+        });
+      }
+
+      testWidgets('dates changed before a poll locks them are not sent', (
+        tester,
+      ) async {
+        events.events = [testEvent()];
+        await openEdit(tester);
+        await _tap(tester, find.text('Fecha por decidir'));
+
+        // The organizer opens a date poll from another device meanwhile.
+        // (The event must lack the date for that: here it is only about
+        // the form, which locks what an open poll decides.)
+        polls.polls['event-1'] = [testDatePoll()];
+        polls.emit(const PollsChanged());
+        await tester.pumpAndSettle();
+        expect(find.text('Fecha en votación'), findsOneWidget);
+        await tester.enterText(_title, 'Cena de Navidad');
+        await _tap(tester, find.text('Guardar cambios'));
+
+        // The database would reject the dates while the poll is open.
+        expect(events.updated!.edit, const EventEdit(title: 'Cena de Navidad'));
+      });
+
+      testWidgets('a place poll that closes meanwhile keeps its place', (
+        tester,
+      ) async {
+        events.events = [testEvent()];
+        polls.polls['event-1'] = [
+          Poll(
+            id: 'poll-2',
+            eventId: 'event-1',
+            kind: PollKind.place,
+            closesAt: DateTime.utc(2099, 1, 10, 19),
+            options: const [],
+          ),
+        ];
+        await openEdit(tester);
+        expect(find.text('Sitio en votación'), findsOneWidget);
+
+        polls.polls['event-1'] = [
+          Poll(
+            id: 'poll-2',
+            eventId: 'event-1',
+            kind: PollKind.place,
+            closesAt: DateTime.utc(2099, 1, 10, 19),
+            closedAt: DateTime.utc(2099, 1, 10, 19),
+            options: const [],
+          ),
+        ];
+        events.events = [testEvent(place: _plazaMayor)];
+        polls.emit(const PollsChanged());
+        events.emit(const EventUpdated());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Plaza Mayor'), findsOneWidget);
+        await tester.enterText(_title, 'Cena de Navidad');
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(events.updated!.edit, const EventEdit(title: 'Cena de Navidad'));
+        expect(events.events.single.place, _plazaMayor);
+      });
+    });
+
+    group('sends only what changed', () {
+      testWidgets('only the description', (tester) async {
+        events.events = [testEvent(place: _plazaMayor)];
+        await openEdit(tester);
+
+        await tester.enterText(_description, 'Trae postre');
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(
+          events.updated!.edit,
+          const EventEdit(description: 'Trae postre'),
+        );
+      });
+
+      testWidgets('nothing: no request, and back to the event', (tester) async {
+        events.events = [testEvent()];
+        await openEdit(tester);
+
+        // Spaces around the title change nothing: the database trims it.
+        await tester.enterText(_title, '  Cena ');
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(events.updated, isNull);
+        expect(find.text('Sin cambios'), findsOneWidget);
+        expect(find.byType(EventDetailScreen), findsOneWidget);
+      });
+
+      testWidgets('removing the dates sends them empty', (tester) async {
+        events.events = [testEvent()];
+        await openEdit(tester);
+
+        await _tap(tester, find.text('Fecha por decidir'));
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(
+          events.updated!.edit,
+          const EventEdit(dates: (startsAt: null, endsAt: null)),
+        );
+      });
+
+      testWidgets('removing the place sends it empty', (tester) async {
+        events.events = [testEvent(place: _plazaMayor)];
+        await openEdit(tester);
+
+        await _tap(tester, find.byTooltip('Quitar el lugar'));
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(events.updated!.edit, const EventEdit(place: (value: null)));
+      });
+
+      testWidgets('dates the user changed do not follow the event', (
+        tester,
+      ) async {
+        events.events = [testEvent()];
+        await openEdit(tester);
+        await _tap(tester, find.text('Fecha por decidir'));
+
+        // Someone else changes the date meanwhile.
+        events.events = [testEvent(startsAt: DateTime.utc(2099, 2, 1, 19))];
+        events.emit(const EventUpdated());
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          isTrue,
+        );
+        await _tap(tester, find.text('Guardar cambios'));
+
+        expect(
+          events.updated!.edit,
+          const EventEdit(dates: (startsAt: null, endsAt: null)),
+        );
       });
     });
   });

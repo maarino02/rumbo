@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +9,7 @@ import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
@@ -35,7 +38,7 @@ class EventFormScreen extends ConsumerStatefulWidget {
 
   /// Whether an open poll is deciding the dates or the place. The database
   /// rejects changing them meanwhile, so the form shows them read-only and
-  /// sends them as they were.
+  /// does not send them.
   final bool datesLocked;
   final bool placeLocked;
 
@@ -65,7 +68,19 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   EventFailure? _failure;
   var _autovalidate = AutovalidateMode.disabled;
 
+  // What the form started from when editing. Saving sends only what differs
+  // from them, so what others wrote meanwhile is kept.
+  var _baseTitle = '';
+  var _baseDescription = '';
+  EventDates _baseDates = (startsAt: null, endsAt: null);
+  Place? _basePlace;
+
   bool get _isNew => widget.event == null;
+
+  /// The dates as the form would save them, in UTC like the event's.
+  EventDates get _dates => _undated
+      ? (startsAt: null, endsAt: null)
+      : (startsAt: _startsAt?.toUtc(), endsAt: _endsAt?.toUtc());
 
   @override
   void initState() {
@@ -73,13 +88,56 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     // initState runs once, before the first build: the place to fill the
     // form with the event being edited.
     if (widget.event case final event?) {
-      _title.text = event.title;
-      _description.text = event.description ?? '';
-      _place = event.place;
-      _undated = event.startsAt == null;
-      _startsAt = event.startsAt?.toLocal();
-      _endsAt = event.endsAt?.toLocal();
+      _title.text = _baseTitle = event.title;
+      _description.text = _baseDescription = event.description ?? '';
+      _showDates(event);
+      _place = _basePlace = event.place;
     }
+  }
+
+  /// Runs when the parent builds this form again with new arguments: the
+  /// event changed while it was open (in real time, for example when a poll
+  /// closes and gives it a date). The state is kept, so initState does not
+  /// run again.
+  ///
+  /// The dates and the place the user has not touched follow the event; the
+  /// ones they changed stay as they are. The ones a poll locked are never
+  /// touched, so they show the result once it arrives, whichever of the poll
+  /// and the event is loaded first. Title and description are not followed:
+  /// they could change under the user's fingers while typing.
+  @override
+  void didUpdateWidget(EventFormScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final event = widget.event;
+    if (event == null) return;
+    final dates = (startsAt: event.startsAt, endsAt: event.endsAt);
+    if (_dates == _baseDates && dates != _baseDates) _showDates(event);
+    if (_place == _basePlace && event.place != _basePlace) {
+      _place = _basePlace = event.place;
+    }
+  }
+
+  void _showDates(Event event) {
+    _baseDates = (startsAt: event.startsAt, endsAt: event.endsAt);
+    _undated = event.startsAt == null;
+    _startsAt = event.startsAt?.toLocal();
+    _endsAt = event.endsAt?.toLocal();
+    _startError = null;
+    _endError = null;
+  }
+
+  /// What the user changed, compared with what the form started from.
+  EventEdit _changes() {
+    final title = _title.text.trim();
+    final description = _description.text.trim();
+    return EventEdit(
+      title: title == _baseTitle ? null : title,
+      description: description == _baseDescription ? null : description,
+      dates: widget.datesLocked || _dates == _baseDates ? null : _dates,
+      place: widget.placeLocked || _place == _basePlace
+          ? null
+          : (value: _place),
+    );
   }
 
   @override
@@ -160,10 +218,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     final datesValid = _validateDates();
     if (!fieldsValid || !datesValid) return;
 
+    final edit = _changes();
+    if (widget.event case final event? when edit.isEmpty) {
+      // Nothing to send: back to the event, as after saving.
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Sin cambios')));
+      context.go(AppRoutes.event(event.id));
+      return;
+    }
+
     setState(() => _submitting = true);
-    final place = _place;
-    final startsAt = _undated ? null : _startsAt;
-    final endsAt = _undated ? null : _endsAt;
     final repository = ref.read(eventsRepositoryProvider);
     final Event saved;
     try {
@@ -171,18 +235,11 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         null => await repository.create(
           title: _title.text,
           description: _description.text,
-          startsAt: startsAt,
-          endsAt: endsAt,
-          place: place,
+          startsAt: _undated ? null : _startsAt,
+          endsAt: _undated ? null : _endsAt,
+          place: _place,
         ),
-        final event => await repository.update(
-          event.id,
-          title: _title.text,
-          description: _description.text,
-          startsAt: startsAt,
-          endsAt: endsAt,
-          place: place,
-        ),
+        final event => await repository.update(event.id, edit),
       };
     } on EventFailure catch (failure) {
       if (mounted) {
@@ -194,10 +251,12 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       return;
     }
     if (!mounted) return;
-    // The screens that show the event fetch it again with the changes.
-    ref
-      ..invalidate(myEventsProvider)
-      ..invalidate(eventProvider(saved.id));
+    // The screens that show the event fetch it again with the changes. A
+    // new event is not on any screen yet.
+    ref.invalidate(myEventsProvider);
+    if (!_isNew) {
+      unawaited(ref.read(eventProvider(saved.id).notifier).reload());
+    }
     // The messenger belongs to the whole app, so the message stays visible
     // on the next screen.
     ScaffoldMessenger.of(context).showSnackBar(

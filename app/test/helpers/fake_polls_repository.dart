@@ -6,6 +6,7 @@ import 'package:rumbo/features/polls/domain/poll.dart';
 import 'package:rumbo/features/polls/domain/poll_choice.dart';
 import 'package:rumbo/features/polls/domain/poll_failure.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
+import 'package:rumbo/features/polls/domain/polls_change.dart';
 
 import 'fake_auth_repository.dart';
 
@@ -64,6 +65,44 @@ class FakePollsRepository extends Fake implements PollsRepository {
   /// How many times the polls were read.
   int fetches = 0;
 
+  /// Subscriptions opened, polls read and subscriptions closed, in order:
+  /// `watch`, `fetch` and `cancel`.
+  final calls = <String>[];
+
+  /// Whether a new subscription confirms itself at once, as the server
+  /// usually does. When false, the test sends [PollsSubscribed] with [emit].
+  bool autoSubscribe = true;
+
+  final _subscriptions = <StreamController<PollsChange>>[];
+
+  /// How many subscriptions are open.
+  int get subscriptions => _subscriptions.length;
+
+  @override
+  Stream<PollsChange> watchPolls(String eventId) {
+    late final StreamController<PollsChange> controller;
+    controller = StreamController(
+      onListen: () {
+        calls.add('watch');
+        _subscriptions.add(controller);
+        if (autoSubscribe) controller.add(const PollsSubscribed());
+      },
+      onCancel: () {
+        calls.add('cancel');
+        _subscriptions.remove(controller);
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Sends [change] to every open subscription, as Realtime would. It does
+  /// not change [polls]: change them first if the test needs it.
+  void emit(PollsChange change) {
+    for (final subscription in _subscriptions) {
+      subscription.add(change);
+    }
+  }
+
   /// The arguments of every [createPoll], in order.
   final created =
       <
@@ -80,6 +119,7 @@ class FakePollsRepository extends Fake implements PollsRepository {
   @override
   Future<List<Poll>> fetchPolls(String eventId) async {
     fetches++;
+    calls.add('fetch');
     await fetchPending?.future;
     if (failure case final failure?) throw failure;
     return [...?polls[eventId]];

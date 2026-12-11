@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
+import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
@@ -80,12 +82,60 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     return [...events];
   }
 
+  /// How many times one event was read.
+  int eventFetches = 0;
+
+  /// When set, reading one event waits for it, to see what happens during
+  /// a load.
+  Completer<void>? fetchEventPending;
+
   @override
   Future<Event> fetchEvent(String id) async {
+    eventFetches++;
+    eventCalls.add('fetch');
     await pending?.future;
+    await fetchEventPending?.future;
     if (failure case final failure?) throw failure;
     return events.where((e) => e.id == id).firstOrNull ??
         (throw EventFailure.notFound);
+  }
+
+  /// Subscriptions to one event opened, event reads and subscriptions
+  /// closed, in order: `watch`, `fetch` and `cancel`.
+  final eventCalls = <String>[];
+
+  /// Whether a new subscription confirms itself at once, as the server
+  /// usually does. When false, the test sends [EventSubscribed] with [emit].
+  bool autoSubscribe = true;
+
+  final _subscriptions = <StreamController<EventChange>>[];
+
+  /// How many subscriptions are open.
+  int get subscriptions => _subscriptions.length;
+
+  @override
+  Stream<EventChange> watchEvent(String id) {
+    late final StreamController<EventChange> controller;
+    controller = StreamController(
+      onListen: () {
+        eventCalls.add('watch');
+        _subscriptions.add(controller);
+        if (autoSubscribe) controller.add(const EventSubscribed());
+      },
+      onCancel: () {
+        eventCalls.add('cancel');
+        _subscriptions.remove(controller);
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Sends [change] to every open subscription, as Realtime would. It does
+  /// not change [events]: change them first if the test needs it.
+  void emit(EventChange change) {
+    for (final subscription in _subscriptions) {
+      subscription.add(change);
+    }
   }
 
   @override
@@ -115,49 +165,33 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   }
 
   /// The arguments of the last [update], as the screen sent them.
-  ({
-    String id,
-    String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  })?
-  updated;
+  ({String id, EventEdit edit})? updated;
 
   @override
-  Future<Event> update(
-    String id, {
-    required String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  }) async {
-    updated = (
-      id: id,
-      title: title,
-      description: description,
-      startsAt: startsAt,
-      endsAt: endsAt,
-      place: place,
-    );
+  Future<Event> update(String id, EventEdit edit) async {
+    updated = (id: id, edit: edit);
     await pending?.future;
     if (failure case final failure?) throw failure;
     final index = events.indexWhere((e) => e.id == id);
     if (index == -1) throw EventFailure.notFound;
     final current = events[index];
+    // Like the database: only the columns sent change.
+    final description = edit.description?.trim();
+    final dates =
+        edit.dates ?? (startsAt: current.startsAt, endsAt: current.endsAt);
     return events[index] = Event(
       id: id,
       organizerId: current.organizerId,
-      title: title.trim(),
+      title: edit.title?.trim() ?? current.title,
       inviteCode: current.inviteCode,
-      description: description?.trim().isEmpty ?? true
+      description: description == null
+          ? current.description
+          : description.isEmpty
           ? null
-          : description!.trim(),
-      startsAt: startsAt,
-      endsAt: endsAt,
-      place: place,
+          : description,
+      startsAt: dates.startsAt,
+      endsAt: dates.endsAt,
+      place: edit.place == null ? current.place : edit.place!.value,
     );
   }
 
