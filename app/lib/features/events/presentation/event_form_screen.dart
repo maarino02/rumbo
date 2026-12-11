@@ -23,10 +23,21 @@ const defaultEventLength = Duration(hours: 2);
 /// Form to create an event or, given [event], to edit it: title,
 /// description, place and dates.
 class EventFormScreen extends ConsumerStatefulWidget {
-  const EventFormScreen({this.event, super.key});
+  const EventFormScreen({
+    this.event,
+    this.datesLocked = false,
+    this.placeLocked = false,
+    super.key,
+  });
 
   /// The event to edit, or `null` to create a new one.
   final Event? event;
+
+  /// Whether an open poll is deciding the dates or the place. The database
+  /// rejects changing them meanwhile, so the form shows them read-only and
+  /// sends them as they were.
+  final bool datesLocked;
+  final bool placeLocked;
 
   @override
   ConsumerState<EventFormScreen> createState() => _EventFormScreenState();
@@ -123,7 +134,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
 
   /// Checks the dates and shows their errors. Returns whether they are valid.
   bool _validateDates() {
-    if (_undated) return true;
+    if (_undated || widget.datesLocked) return true;
     final startError = validateEventStart(
       _startsAt,
       DateTime.now(),
@@ -233,23 +244,35 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                       validator: validateDescription,
                     ),
                     const SizedBox(height: 16),
-                    _PlaceField(
-                      place: _place,
-                      onPick: _pickPlace,
-                      onRemove: () => setState(() => _place = null),
-                    ),
+                    if (widget.placeLocked)
+                      const _Locked(
+                        icon: Icons.place,
+                        title: 'Sitio en votación',
+                      )
+                    else
+                      _PlaceField(
+                        place: _place,
+                        onPick: _pickPlace,
+                        onRemove: () => setState(() => _place = null),
+                      ),
                     const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Fecha por decidir'),
-                      value: _undated,
-                      onChanged: (value) => setState(() {
-                        _undated = value;
-                        _startError = null;
-                        _endError = null;
-                      }),
-                    ),
-                    if (!_undated) ...[
+                    if (widget.datesLocked)
+                      const _Locked(
+                        icon: Icons.event,
+                        title: 'Fecha en votación',
+                      )
+                    else
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Fecha por decidir'),
+                        value: _undated,
+                        onChanged: (value) => setState(() {
+                          _undated = value;
+                          _startError = null;
+                          _endError = null;
+                        }),
+                      ),
+                    if (!_undated && !widget.datesLocked) ...[
                       const SizedBox(height: 8),
                       DateTimeField(
                         label: 'Empieza',
@@ -346,4 +369,21 @@ class _PlaceField extends StatelessWidget {
       ],
     );
   }
+}
+
+/// What an open poll is deciding, instead of its fields: it cannot change
+/// until the poll closes.
+class _Locked extends StatelessWidget {
+  const _Locked({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: const Text('Se decidirá al cerrar la votación.'),
+  );
 }
