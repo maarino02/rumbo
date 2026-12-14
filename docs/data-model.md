@@ -223,7 +223,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `polls` | Members | Organizer, closing in the future, only for what the event lacks | — (closed by a function) | Organizer |
 | `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
-| `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
+| `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
 | `messages` | Members | Myself, as a member | — | Myself |
 | `push_tokens` | Myself | Myself | Myself | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
@@ -252,6 +252,9 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
   updated: `event_id` and `user_id` never change, so a row cannot move to another event.
   PostgREST's own upsert (`Prefer: resolution=merge-duplicates`) cannot be used, because
   it also sets `event_id` on conflict.
+- Each user can always read their own position: a `DELETE` with `WHERE` or `RETURNING`
+  must also pass the read policy, so otherwise nobody could stop sharing once the
+  window had closed.
 - The location window is half-open, `[start - 1 hour, end + 1 hour)`: the job that
   deletes expired positions uses its negation, so they never disagree about an instant.
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a

@@ -138,11 +138,16 @@ grant execute on function public.share_location(uuid, float8, float8, real, text
 alter table public.live_locations enable row level security;
 
 -- The window is checked on read too: a position the job has not deleted yet is already
--- invisible.
+-- invisible to the other members. Each user can always read their own row: a delete
+-- with a WHERE or RETURNING clause must also pass this policy, so without it nobody
+-- could delete their own position once the window has closed.
 create policy "Members can read locations while the window is open"
 on public.live_locations for select
 to authenticated
-using (private.is_event_member(event_id) and private.location_window_open(event_id));
+using (
+  user_id = (select auth.uid())
+  or (private.is_event_member(event_id) and private.location_window_open(event_id))
+);
 
 -- The exists on event_members also proves membership. A member who has not answered, or
 -- answered "maybe", can share.
