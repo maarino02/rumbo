@@ -92,6 +92,9 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - For the backend: [Docker Desktop](https://www.docker.com/products/docker-desktop/) and
   the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started),
   which run the whole Supabase stack locally.
+- For the Edge Function checks: [Deno](https://deno.com/) 2.9 (`winget install DenoLand.Deno`
+  on Windows). Serving the function locally does not need it: the Supabase CLI runs it in
+  a container.
 - iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI; a guide to
   install the app on an iPhone will be added in phase 7.
 
@@ -107,7 +110,26 @@ The local stack includes Supabase Studio at http://127.0.0.1:54323 and Mailpit a
 http://127.0.0.1:54324, which catches the confirmation and magic link emails.
 
 Polls close automatically: a pg_cron job runs every minute, also in the local stack, so
-a poll that expires while you test is closed within a minute.
+a poll that expires while you test is closed within a minute. Another job deletes shared
+locations once the location window of their event has closed.
+
+### Run the route service
+
+Attendees share their location through the `update-location` Edge Function, which also
+asks [openrouteservice](https://openrouteservice.org/) for the distance and arrival time
+to the event. To serve it locally with routes:
+
+1. Sign up for a free HeiGIT account at https://account.heigit.org/signup and copy your
+   API key from the dashboard (one account and key per person).
+2. Copy `supabase/functions/.env.example` to `supabase/functions/.env` and paste the key
+   after `ORS_API_KEY=`. The file is ignored by Git.
+3. Serve the function, with the local stack running:
+
+   ```sh
+   supabase functions serve update-location
+   ```
+
+Without a key, the function still saves positions, without distance or arrival time.
 
 ### Run the app
 
@@ -144,6 +166,15 @@ supabase db lint        # from the repository root
 supabase test db        # pgTAP tests of the Row-Level Security policies
 ```
 
+And for the Edge Function, from `supabase/functions/update-location`:
+
+```sh
+deno fmt --check
+deno lint
+deno check --frozen *.ts
+deno test --frozen      # fake services: no database, network or key needed
+```
+
 The code structure of the app is described in [app/README.md](app/README.md).
 
 ## Continuous integration
@@ -155,6 +186,8 @@ GitHub Actions runs on every pull request and on `main`:
 - **Build web** (Ubuntu) and **Build iOS** without code signing (macOS)
 - **Database tests**: applies the migrations to a local PostgreSQL, lints the schema and
   runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
+- **Edge Function**: formats, lints, type-checks and tests the `update-location` function
+  with Deno, checking that `deno.lock` matches its `deno.json` (Ubuntu)
 
 All checks except the iOS build are required to merge into `main`. The iOS build runs on
 macOS runners, which can take a long time to start: it still runs on every pull request
@@ -177,6 +210,10 @@ The app uses free public services and follows their usage policies:
 - **Place search** with [Nominatim](https://nominatim.org/): at most one request per
   second, only when the user asks for a search (no search as you type) and with the app's
   own `User-Agent` (on the web, the browser sends the page address instead).
+- **Routes** (distance and arrival time) with [openrouteservice](https://openrouteservice.org/)
+  by HeiGIT, on its free Standard plan: 2,000 route requests a day and 40 a minute. As
+  HeiGIT recommends, only the server calls it: the app sends its position to an Edge
+  Function, which holds the API key as a Supabase secret, so the key is never in the app.
 
 ## License
 
