@@ -87,6 +87,7 @@ erDiagram
         float8 lat
         float8 lng
         real accuracy_m
+        text travel_mode "walking, cycling, driving"
         int distance_m "nullable, from the route service"
         int eta_s "nullable, from the route service"
         timestamptz updated_at
@@ -145,7 +146,8 @@ erDiagram
 | `poll_votes` | `UNIQUE (option_id, user_id)` | One vote per member and option. |
 | `poll_votes` | `event_id` filled in by the trigger `set_vote_event_id` | The event of the option, so real-time subscriptions can filter votes by event. Not granted to clients, and votes are never updated. |
 | `live_locations` | `UNIQUE (event_id, user_id)` | Only one position per member and event: history is impossible by design. Updates are upserts on this key. |
-| `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0` | Valid positions. |
+| `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0`, `distance_m >= 0`, `eta_s >= 0` | Valid positions and routes. |
+| `live_locations` | `CHECK (travel_mode IN ('walking', 'cycling', 'driving'))` | The modes the route service computes. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
 | `push_tokens` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
 
@@ -162,7 +164,6 @@ for the queries the app and the policies run most often:
 |---|---|
 | `event_members (user_id)` | "My events" list (the unique key starts with `event_id`, which already serves the membership check). |
 | `events (organizer_id)` | Events I organize. |
-| `events (ends_at)` | The job that deletes positions after the location window. |
 | `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
 | `poll_options (poll_id)` | Loading the options of a poll. |
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
@@ -189,16 +190,19 @@ as $$
 $$;
 
 -- Is the location window of the event open right now (server clock)?
+-- [start - 1 hour, end + 1 hour); false for an event without dates.
 create function private.location_window_open(eid uuid)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select exists (
-    select 1 from public.events
-    where id = eid
-      and starts_at is not null
-      and now() between starts_at - interval '1 hour'
-                    and ends_at   + interval '1 hour'
+  select coalesce(
+    (
+      select now() >= e.starts_at - interval '1 hour'
+        and now() < e.ends_at + interval '1 hour'
+      from public.events e
+      where e.id = eid
+    ),
+    false
   );
 $$;
 ```
@@ -218,7 +222,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `polls` | Members | Organizer, closing in the future, only for what the event lacks | — (closed by a function) | Organizer |
 | `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
-| `live_locations` | Members, while the window is open | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert | Myself |
+| `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
 | `messages` | Members | Myself, as a member | — | Myself |
 | `push_tokens` | Myself | Myself | Myself | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
@@ -242,6 +246,16 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
   in one query.
 - Polls are created with `create_poll()`, which runs as the caller: the policies above
   still apply to it.
+- Positions are saved with `share_location()`, an upsert on `(event_id, user_id)` that
+  runs as the caller, so the policies above apply. Only the position columns can be
+  updated: `event_id` and `user_id` never change, so a row cannot move to another event.
+  PostgREST's own upsert (`Prefer: resolution=merge-duplicates`) cannot be used, because
+  it also sets `event_id` on conflict.
+- Each user can always read their own position: a `DELETE` with `WHERE` or `RETURNING`
+  must also pass the read policy, so otherwise nobody could stop sharing once the
+  window had closed.
+- The location window is half-open, `[start - 1 hour, end + 1 hour)`: the job that
+  deletes expired positions uses its negation, so they never disagree about an instant.
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
   `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
   of `AND`/`OR`, and a failing cast would break every read of the bucket.
@@ -253,7 +267,8 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 These tables are added to the `supabase_realtime` publication, as decided in
 [ADR-0003](adr/0003-realtime-with-postgres-changes.md): `live_locations`, `messages`,
 `event_members`, `poll_votes`, `polls` and `events`. Each one joins in the phase that
-uses it: `events`, `polls` and `poll_votes` in phase 4.
+uses it: `events`, `polls` and `poll_votes` in phase 4, `live_locations` and
+`event_members` in phase 5.
 
 The app subscribes with a filter on the event it shows (`event_id`, or `id` for
 `events`), and Realtime can only filter on a column of the row itself. That is why
@@ -289,6 +304,10 @@ voted in which event.
 | `private.close_expired_polls()` | Function run by the job | Closes every poll whose time is up and returns how many. |
 | `close_poll_now(pid)` | `security definer` function | "Close now" for the organizer. Raises `P0002` whether the poll does not exist or the caller is not its organizer; a closed poll is left as it is. |
 | `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
+| `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Used by the policies of `live_locations`. |
+| `share_location(eid, lat, lng, accuracy_m, travel_mode, distance_m, eta_s)` | `security invoker` function | Inserts the caller's position in the event, or overwrites it. Raises `42501` outside the window, for non-members and for members who answered `not_going`. |
+| `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
+| `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
 
 `event_preview`, `join_event`, `regenerate_invite_code` and `close_poll_now` stay in
 `public` on purpose: they are the API for invitations and polls, so signed-in users call
@@ -302,7 +321,7 @@ itself. `create_poll` runs as the caller, so it is not flagged.
 |---|---|
 | Every minute (`close-expired-polls`) | Close expired polls with `private.close_expired_polls()`: pick the winning option, set `closed_at` and copy the date or the place to the event. |
 | Every day at 03:00 UTC (`purge-cron-history`) | Delete the runs older than 7 days from `cron.job_run_details`, which pg_cron never empties on its own. |
-| Every minute (phase 5) | Delete `live_locations` rows whose event window has ended. |
+| Every minute (`delete-expired-locations`) | Delete the positions whose location window is closed with `private.delete_expired_locations()`: exactly the negation of the window the policies check, so it also catches events whose date was moved or removed. |
 
 `pg_cron` is installed in `pg_catalog`, as Supabase requires. The jobs run as
 `postgres`; scheduling a job with an existing name replaces it.
