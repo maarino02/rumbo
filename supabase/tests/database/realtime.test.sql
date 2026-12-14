@@ -8,12 +8,17 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(2);
 
--- The other tables of ADR-0003 (live_locations, messages, event_members) join this list
--- in the phases that use them.
+-- messages, the last table of ADR-0003, joins this list in phase 8.
 select set_eq(
   $$ select schemaname || '.' || tablename from pg_catalog.pg_publication_tables
      where pubname = 'supabase_realtime' $$,
-  array['public.events', 'public.polls', 'public.poll_votes'],
+  array[
+    'public.events',
+    'public.polls',
+    'public.poll_votes',
+    'public.live_locations',
+    'public.event_members'
+  ],
   'Exactly the planned tables are published'
 );
 

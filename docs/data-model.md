@@ -164,7 +164,6 @@ for the queries the app and the policies run most often:
 |---|---|
 | `event_members (user_id)` | "My events" list (the unique key starts with `event_id`, which already serves the membership check). |
 | `events (organizer_id)` | Events I organize. |
-| `events (ends_at)` | The job that deletes positions after the location window. |
 | `polls (closes_at) WHERE closed_at IS NULL` | The job that closes expired polls. |
 | `poll_options (poll_id)` | Loading the options of a poll. |
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
@@ -268,7 +267,8 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 These tables are added to the `supabase_realtime` publication, as decided in
 [ADR-0003](adr/0003-realtime-with-postgres-changes.md): `live_locations`, `messages`,
 `event_members`, `poll_votes`, `polls` and `events`. Each one joins in the phase that
-uses it: `events`, `polls` and `poll_votes` in phase 4.
+uses it: `events`, `polls` and `poll_votes` in phase 4, `live_locations` and
+`event_members` in phase 5.
 
 The app subscribes with a filter on the event it shows (`event_id`, or `id` for
 `events`), and Realtime can only filter on a column of the row itself. That is why
@@ -306,6 +306,7 @@ voted in which event.
 | `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
 | `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Used by the policies of `live_locations`. |
 | `share_location(eid, lat, lng, accuracy_m, travel_mode, distance_m, eta_s)` | `security invoker` function | Inserts the caller's position in the event, or overwrites it. Raises `42501` outside the window, for non-members and for members who answered `not_going`. |
+| `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
 | `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
 
 `event_preview`, `join_event`, `regenerate_invite_code` and `close_poll_now` stay in
@@ -320,7 +321,7 @@ itself. `create_poll` runs as the caller, so it is not flagged.
 |---|---|
 | Every minute (`close-expired-polls`) | Close expired polls with `private.close_expired_polls()`: pick the winning option, set `closed_at` and copy the date or the place to the event. |
 | Every day at 03:00 UTC (`purge-cron-history`) | Delete the runs older than 7 days from `cron.job_run_details`, which pg_cron never empties on its own. |
-| Every minute (phase 5) | Delete `live_locations` rows whose event window has ended. |
+| Every minute (`delete-expired-locations`) | Delete the positions whose location window is closed with `private.delete_expired_locations()`: exactly the negation of the window the policies check, so it also catches events whose date was moved or removed. |
 
 `pg_cron` is installed in `pg_catalog`, as Supabase requires. The jobs run as
 `postgres`; scheduling a job with an existing name replaces it.

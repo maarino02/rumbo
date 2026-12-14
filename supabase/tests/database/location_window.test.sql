@@ -1,5 +1,7 @@
 -- Tests for private.location_window_open(): the location window of an event is
--- [start - 1 hour, end + 1 hour) by the server clock (ADR-0002).
+-- [start - 1 hour, end + 1 hour) by the server clock (ADR-0002). Also for the job that
+-- deletes the positions outside the window, on the same limits: reading and deleting
+-- never disagree about an instant.
 -- now() does not move inside a transaction, so each event has dates relative to now()
 -- that put it exactly on, just before or just after a limit. timestamptz has microsecond
 -- precision: 1 microsecond is the smallest step on either side.
@@ -9,7 +11,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(11);
+select plan(16);
 
 -- Setup (as postgres) ---------------------------------------------------------------------
 
@@ -103,6 +105,46 @@ select is(
 
 select hasnt_function('public', 'location_window_open', array['uuid'],
   'location_window_open() is not in public, where the Data API would offer it');
+
+-- The job that deletes expired positions --------------------------------------------------
+
+-- One position of Ana in each event (as postgres: the policies would reject most).
+insert into public.live_locations (event_id, user_id, lat, lng, accuracy_m, travel_mode)
+select id, '11111111-1111-1111-1111-111111111111', 40.4, -3.7, 5, 'walking'
+from public.events
+where organizer_id = '11111111-1111-1111-1111-111111111111';
+
+select is(
+  private.delete_expired_locations(), 5,
+  'The job deletes the positions of the five events whose window is closed'
+);
+
+select set_eq(
+  $$ select event_id from public.live_locations $$,
+  array[
+    'eeeeeeee-0000-0000-0000-000000000001',
+    'eeeeeeee-0000-0000-0000-000000000004',
+    'eeeeeeee-0000-0000-0000-000000000005'
+  ]::uuid[],
+  'It keeps exactly the positions of the events whose window is open'
+);
+
+select is(
+  private.delete_expired_locations(), 0,
+  'Running it again deletes nothing'
+);
+
+select results_eq(
+  $$ select schedule, command, active from cron.job where jobname = 'delete-expired-locations' $$,
+  $$ values ('* * * * *'::text, 'select private.delete_expired_locations()'::text, true) $$,
+  'A job deletes expired positions every minute'
+);
+
+select is(
+  has_function_privilege('authenticated', 'private.delete_expired_locations()', 'execute'),
+  false,
+  'authenticated cannot execute delete_expired_locations()'
+);
 
 select * from finish();
 
