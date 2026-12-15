@@ -9,10 +9,7 @@ void main() {
       expect(const EventEdit(title: 'Cena').isEmpty, isFalse);
       expect(const EventEdit(description: '').isEmpty, isFalse);
       // Clearing is a change, unlike not touching.
-      expect(
-        const EventEdit(dates: (startsAt: null, endsAt: null)).isEmpty,
-        isFalse,
-      );
+      expect(const EventEdit(dates: noDates).isEmpty, isFalse);
       expect(const EventEdit(place: (value: null)).isEmpty, isFalse);
     });
 
@@ -21,6 +18,7 @@ void main() {
         dates: (
           startsAt: DateTime.utc(2099, 1, 15, 19),
           endsAt: DateTime.utc(2099, 1, 15, 21),
+          openEnded: false,
         ),
         place: (value: const Place(name: 'Sol')),
       );

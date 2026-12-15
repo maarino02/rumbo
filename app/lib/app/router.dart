@@ -16,6 +16,7 @@ import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/events/presentation/invite_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
+import 'package:rumbo/features/locations/presentation/live_map_screen.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
 import 'package:rumbo/features/polls/presentation/new_poll_screen.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
@@ -72,6 +73,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'edit',
                 builder: (context, state) =>
                     EditEventScreen(eventId: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'live',
+                builder: (context, state) =>
+                    LiveMapScreen(eventId: state.pathParameters['id']!),
               ),
               GoRoute(
                 path: 'polls/new',

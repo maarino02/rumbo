@@ -18,7 +18,7 @@ const _eventId = 'eeeeeeee-0000-0000-0000-000000000001';
 const _pollSelect =
     'id,event_id,kind,closes_at,closed_at,winning_option_id,'
     'poll_options!poll_options_poll_id_kind_fkey(id,position,starts_at,ends_at,'
-    'place_name,place_lat,place_lng,poll_votes(id,user_id))';
+    'open_ended,place_name,place_lat,place_lng,poll_votes(id,user_id))';
 
 const _pollRow = {
   'id': 'poll-1',
@@ -33,6 +33,7 @@ const _pollRow = {
       'position': 1,
       'starts_at': null,
       'ends_at': null,
+      'open_ended': false,
       'place_name': 'Casa de Ana',
       'place_lat': null,
       'place_lng': null,
@@ -146,10 +147,12 @@ void main() {
           {
             'starts_at': '2027-01-16T19:00:00.000Z',
             'ends_at': '2027-01-16T21:00:00.000Z',
+            'open_ended': false,
           },
           {
             'starts_at': '2027-01-15T19:00:00.000Z',
             'ends_at': '2027-01-15T21:00:00.000Z',
+            'open_ended': false,
           },
         ],
       });

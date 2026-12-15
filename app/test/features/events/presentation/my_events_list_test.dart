@@ -50,6 +50,15 @@ void main() {
     expect(tops, orderedEquals([...tops]..sort()));
   });
 
+  testWidgets('an event without an end time shows only its start', (
+    tester,
+  ) async {
+    events.events = [testEvent(openEnded: true)];
+    await openHome(tester);
+
+    expect(find.textContaining('· desde las '), findsOneWidget);
+  });
+
   testWidgets('leaves out empty sections', (tester) async {
     events.events = [testEvent()];
     await openHome(tester);

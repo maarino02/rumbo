@@ -37,6 +37,7 @@ erDiagram
         text description "nullable"
         timestamptz starts_at "NULL while the date is voted"
         timestamptz ends_at "NULL while the date is voted"
+        boolean open_ended "no end time chosen"
         text place_name "nullable"
         float8 place_lat "nullable"
         float8 place_lng "nullable"
@@ -68,6 +69,7 @@ erDiagram
         smallint position "1-10, order and tie-break"
         timestamptz starts_at "date polls"
         timestamptz ends_at "date polls"
+        boolean open_ended "date polls, as in events"
         text place_name "place polls"
         float8 place_lat "place polls"
         float8 place_lng "place polls"
@@ -112,12 +114,12 @@ erDiagram
 | Entity | Purpose | Design notes |
 |---|---|---|
 | `profiles` | Public data of a user. | One row per `auth.users` row, created by a trigger on sign-up. Supabase owns `auth.users`; the app never writes to it directly. |
-| `events` | A meetup. | Date and place can be empty while a poll decides them. `invite_code` is a random token used in the invitation link. |
+| `events` | A meetup. | Date and place can be empty while a poll decides them. An event without an end time (`open_ended`) still stores one, 8 hours after the start, because the location window must close; the app does not show it. `invite_code` is a random token used in the invitation link. |
 | `event_members` | Who belongs to an event. | The central table: being a member is what grants access to everything else in the event. Holds the role and the attendance answer. |
 | `polls` | A date or place vote. | At most one open poll of each kind per event, and only for what the event does not have yet. Closed by a job or by its organizer; the winner is copied to the event. |
 | `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. They cannot change once created: that would change the meaning of the votes. |
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
-| `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. |
+| `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
 | `push_tokens` | Devices that receive push notifications. | Android and web only (FCM). iOS uses local notifications. |
 
@@ -131,6 +133,7 @@ erDiagram
 | `events` | `CHECK (char_length(description) BETWEEN 1 AND 1000)` and `CHECK (char_length(place_name) BETWEEN 1 AND 200)` | Bounded texts; "none" is always `NULL`, never an empty string. |
 | `events` | `CHECK ((starts_at IS NULL) = (ends_at IS NULL))` | Both dates or none. |
 | `events` | `CHECK (ends_at > starts_at)` | An event ends after it starts. |
+| `events`, `poll_options` | `CHECK (NOT open_ended OR (starts_at IS NOT NULL AND ends_at - starts_at = interval '8 hours'))` | Without an end time, the hidden one is always 8 hours after the start: `open_ended` cannot stretch the location window. |
 | `events` | `CHECK ((place_lat IS NULL) = (place_lng IS NULL))`, plus ranges −90..90 and −180..180 | Valid coordinates or none. |
 | `events` | `UNIQUE (invite_code)` | Each link points to one event. |
 | `event_members` | `UNIQUE (event_id, user_id)` | A user is a member of an event at most once. |
@@ -254,6 +257,9 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 - Each user can always read their own position: a `DELETE` with `WHERE` or `RETURNING`
   must also pass the read policy, so otherwise nobody could stop sharing once the
   window had closed.
+- `arrived_at` is not in the column privileges: only `mark_arrived()` writes it, so the
+  500 m rule cannot be skipped with a direct update. The rule prevents mistakes, not
+  cheating: the position comes from the phone, as the arrival time does.
 - The location window is half-open, `[start - 1 hour, end + 1 hour)`: the job that
   deletes expired positions uses its negation, so they never disagree about an instant.
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
@@ -292,7 +298,7 @@ voted in which event.
 | `private.is_event_member(eid)`, `private.is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
 | `private.shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
 | `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
-| `event_preview(code)` | `security definer` function | Returns title, dates, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
+| `event_preview(code)` | `security definer` function | Returns title, dates, `open_ended`, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
 | `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
 | `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
@@ -306,12 +312,15 @@ voted in which event.
 | `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
 | `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Used by the policies of `live_locations`. |
 | `share_location(eid, lat, lng, accuracy_m, travel_mode, distance_m, eta_s)` | `security invoker` function | Inserts the caller's position in the event, or overwrites it. Raises `42501` outside the window, for non-members and for members who answered `not_going`. |
+| `mark_arrived(eid)` | `security definer` function | Sets `arrived_at` on the caller's position if it is at most 500 m away from the place of the event, in a straight line. Marking twice keeps the first time. Raises `P0002` if the caller is not sharing in that event, `42501` outside the window, and `23514` if they are too far or the event has no place on the map. |
+| `clear_arrival()` | Trigger on `live_locations` update of `lat` or `lng` | Sharing a position again undoes the arrival. |
+| `private.distance_m(lat_a, lng_a, lat_b, lng_b)` | Function | Straight-line distance in metres (haversine). Used by `mark_arrived()`. |
 | `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
 | `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
 
-`event_preview`, `join_event`, `regenerate_invite_code` and `close_poll_now` stay in
-`public` on purpose: they are the API for invitations and polls, so signed-in users call
-them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
+`event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now` and
+`mark_arrived` stay in `public` on purpose: they are the API for invitations, polls and
+arrivals, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
 SECURITY DEFINER Function"), and that warning is expected: each one checks the caller
 itself. `create_poll` runs as the caller, so it is not flagged.
 

@@ -6,9 +6,11 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/event_length.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
@@ -23,6 +25,7 @@ Event testEvent({
   String organizerId = 'user-1',
   DateTime? startsAt,
   DateTime? endsAt,
+  bool openEnded = false,
   bool undated = false,
   Place? place,
 }) {
@@ -33,7 +36,11 @@ Event testEvent({
     title: title,
     inviteCode: 'code-$id',
     startsAt: start,
-    endsAt: undated ? null : endsAt ?? start!.add(const Duration(hours: 2)),
+    endsAt: undated
+        ? null
+        : endsAt ??
+              start!.add(openEnded ? openEndedLength : defaultEventLength),
+    openEnded: openEnded,
     place: place,
   );
 }
@@ -138,8 +145,37 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     }
   }
 
+  final _memberSubscriptions = <StreamController<MembersChange>>[];
+
+  /// How many subscriptions to the members are open.
+  int get memberSubscriptions => _memberSubscriptions.length;
+
+  @override
+  Stream<MembersChange> watchMembers(String eventId) {
+    late final StreamController<MembersChange> controller;
+    controller = StreamController(
+      onListen: () {
+        _memberSubscriptions.add(controller);
+        controller.add(const MembersSubscribed());
+      },
+      onCancel: () => _memberSubscriptions.remove(controller),
+    );
+    return controller.stream;
+  }
+
+  /// Like [emit], for the members. It does not change [members].
+  void emitMembers(MembersChange change) {
+    for (final subscription in _memberSubscriptions) {
+      subscription.add(change);
+    }
+  }
+
+  /// How many times the members were read.
+  int memberFetches = 0;
+
   @override
   Future<List<EventMember>> fetchMembers(String eventId) async {
+    memberFetches++;
     await pending?.future;
     if (failure case final failure?) throw failure;
     return [...?members[eventId]];
@@ -178,7 +214,12 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     // Like the database: only the columns sent change.
     final description = edit.description?.trim();
     final dates =
-        edit.dates ?? (startsAt: current.startsAt, endsAt: current.endsAt);
+        edit.dates ??
+        (
+          startsAt: current.startsAt,
+          endsAt: current.endsAt,
+          openEnded: current.openEnded,
+        );
     return events[index] = Event(
       id: id,
       organizerId: current.organizerId,
@@ -191,6 +232,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
           : description,
       startsAt: dates.startsAt,
       endsAt: dates.endsAt,
+      openEnded: dates.openEnded,
       place: edit.place == null ? current.place : edit.place!.value,
     );
   }
@@ -214,6 +256,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       isMember: events.any((e) => e.id == event.id),
       startsAt: event.startsAt,
       endsAt: event.endsAt,
+      openEnded: event.openEnded,
       placeName: event.place?.name,
     );
   }
@@ -254,10 +297,15 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       description: current.description,
       startsAt: current.startsAt,
       endsAt: current.endsAt,
+      openEnded: current.openEnded,
       place: current.place,
     );
     return code;
   }
+
+  /// When set, deleting the event or a member waits for it after doing it,
+  /// as if the answer took longer than the real-time notice.
+  Completer<void>? deleteAnswer;
 
   @override
   Future<void> deleteEvent(String id) async {
@@ -268,6 +316,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     // Like the repository: deleting nothing is notFound.
     if (events.length == before) throw EventFailure.notFound;
     members.remove(id);
+    await deleteAnswer?.future;
   }
 
   @override
@@ -277,34 +326,26 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     for (final list in members.values) {
       final before = list.length;
       list.removeWhere((m) => m.id == memberId);
-      if (list.length < before) return;
+      if (list.length < before) return deleteAnswer?.future;
     }
     throw EventFailure.notFound;
   }
 
   /// The arguments of the last [create], as the screen sent them.
-  ({
-    String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  })?
+  ({String title, String? description, EventDates dates, Place? place})?
   created;
 
   @override
   Future<Event> create({
     required String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates = noDates,
     Place? place,
   }) async {
     created = (
       title: title,
       description: description,
-      startsAt: startsAt,
-      endsAt: endsAt,
+      dates: dates,
       place: place,
     );
     await pending?.future;
@@ -315,8 +356,9 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       organizerId: 'user-1',
       title: title.trim(),
       inviteCode: 'new-code',
-      startsAt: startsAt,
-      endsAt: endsAt,
+      startsAt: dates.startsAt,
+      endsAt: dates.endsAt,
+      openEnded: dates.openEnded,
       place: place,
     );
     events.add(event);

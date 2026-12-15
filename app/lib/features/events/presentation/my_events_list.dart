@@ -110,7 +110,12 @@ class _EventTile extends StatelessWidget {
       title: Text(event.title),
       subtitle: Text(
         [
-          formatEventDates(event.startsAt, event.endsAt, now),
+          formatEventDates(
+            event.startsAt,
+            event.endsAt,
+            now,
+            openEnded: event.openEnded,
+          ),
           ?placeName,
         ].join('\n'),
       ),

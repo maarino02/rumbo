@@ -18,6 +18,7 @@ Map<String, dynamic> _datePollRow({String? closedAt, String? winner}) => {
       'position': 2,
       'starts_at': '2027-01-16T19:00:00+00:00',
       'ends_at': '2027-01-16T21:00:00+00:00',
+      'open_ended': false,
       'place_name': null,
       'place_lat': null,
       'place_lng': null,
@@ -28,6 +29,7 @@ Map<String, dynamic> _datePollRow({String? closedAt, String? winner}) => {
       'position': 1,
       'starts_at': '2027-01-15T19:00:00+00:00',
       'ends_at': '2027-01-15T21:00:00+00:00',
+      'open_ended': false,
       'place_name': null,
       'place_lat': null,
       'place_lng': null,
@@ -77,6 +79,7 @@ void main() {
             'position': 1,
             'starts_at': null,
             'ends_at': null,
+            'open_ended': false,
             'place_name': 'Plaza Mayor',
             // A whole number arrives as an int.
             'place_lat': 40,
@@ -88,6 +91,7 @@ void main() {
             'position': 2,
             'starts_at': null,
             'ends_at': null,
+            'open_ended': false,
             'place_name': 'Casa de Ana',
             'place_lat': null,
             'place_lng': null,
@@ -178,8 +182,25 @@ void main() {
       expect(choice.toJson(), {
         'starts_at': '2027-01-15T19:00:00.000Z',
         'ends_at': '2027-01-15T21:00:00.000Z',
+        'open_ended': false,
       });
       expect(choice.kind, PollKind.date);
+    });
+
+    test('a date without an end time is read, sent and compared as such', () {
+      final json = {
+        'starts_at': '2027-01-15T19:00:00.000Z',
+        'ends_at': '2027-01-16T03:00:00.000Z',
+        'open_ended': true,
+      };
+      final choice = PollChoice.fromJson(PollKind.date, json);
+
+      expect((choice as DateChoice).openEnded, isTrue);
+      expect(choice.toJson(), json);
+      expect(
+        choice,
+        isNot(DateChoice(startsAt: choice.startsAt, endsAt: choice.endsAt)),
+      );
     });
 
     test('a place is sent as its three columns', () {

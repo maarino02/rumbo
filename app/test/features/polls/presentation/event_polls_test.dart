@@ -96,6 +96,34 @@ void main() {
     );
   });
 
+  testWidgets('a date without an end time shows only its start', (
+    tester,
+  ) async {
+    polls.polls['event-1'] = [
+      Poll(
+        id: 'poll-1',
+        eventId: 'event-1',
+        kind: PollKind.date,
+        closesAt: DateTime.utc(2099, 1, 10, 19),
+        options: [
+          PollOption(
+            id: 'option-1',
+            position: 1,
+            choice: DateChoice(
+              startsAt: DateTime.utc(2099, 1, 15, 19),
+              endsAt: DateTime.utc(2099, 1, 16, 3),
+              openEnded: true,
+            ),
+            votes: const [],
+          ),
+        ],
+      ),
+    ];
+    await openEvent(tester);
+
+    expect(_option('· desde las '), findsOneWidget);
+  });
+
   testWidgets('the header says the date is being voted', (tester) async {
     await openEvent(tester);
 
@@ -353,7 +381,7 @@ void main() {
       // The text of the date alone proves nothing: the winner shows it too.
       expect(find.text('Fecha en votación'), findsNothing);
       expect(find.text('Fecha por decidir'), findsNothing);
-      expect(find.textContaining('jue, 15 ene 2099'), findsNWidgets(2));
+      expect(find.textContaining('jue, 15 ene 2099 ·'), findsNWidgets(2));
     });
 
     testWidgets('a closed poll can be deleted but not closed', (tester) async {
@@ -600,7 +628,7 @@ void main() {
       expect(find.text('Fecha en votación'), findsNothing);
       expect(find.text('Fecha por decidir'), findsNothing);
       // In the header and in the winner.
-      expect(find.textContaining('jue, 15 ene 2099'), findsNWidgets(2));
+      expect(find.textContaining('jue, 15 ene 2099 ·'), findsNWidgets(2));
     });
 
     testWidgets('a vote that arrives during a load is applied after it', (

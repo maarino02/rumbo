@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
+import 'package:rumbo/features/locations/domain/travel_mode.dart';
+import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
@@ -13,6 +16,7 @@ import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_locations_repository.dart';
 import '../../../helpers/fake_profile_repository.dart';
 
 final _name = find.widgetWithText(TextFormField, 'Nombre');
@@ -37,8 +41,16 @@ void main() {
   });
   tearDown(() => auth.close());
 
-  Future<void> openProfile(WidgetTester tester) =>
-      pumpAppAt(tester, auth, profiles: profiles, location: '/profile');
+  Future<void> openProfile(
+    WidgetTester tester, {
+    FakeLocationsRepository? locations,
+  }) => pumpAppAt(
+    tester,
+    auth,
+    profiles: profiles,
+    location: '/profile',
+    locations: locations,
+  );
 
   testWidgets('shows the name and the email', (tester) async {
     await openProfile(tester);
@@ -104,6 +116,28 @@ void main() {
 
     expect(auth.currentUser, isNull);
     expect(find.byType(LoginScreen), findsOneWidget);
+  });
+
+  testWidgets('signing out first deletes the position being shared', (
+    tester,
+  ) async {
+    final locations = FakeLocationsRepository()..stopPending = Completer();
+    await openProfile(tester, locations: locations);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ProfileScreen)),
+    );
+    await container
+        .read(sharingProvider.notifier)
+        .start('event-1', TravelMode.walking);
+
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pumpAndSettle();
+    expect(locations.sent, ['stop event-1']);
+    expect(auth.currentUser, isNotNull, reason: 'it still needs the session');
+
+    locations.stopPending!.complete();
+    await tester.pumpAndSettle();
+    expect(auth.currentUser, isNull);
   });
 
   group('photo', () {

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
@@ -28,6 +32,8 @@ Future<void> _tap(WidgetTester tester, String label) async {
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
+
+const _notFound = 'Esta quedada no existe o ya no tienes acceso.';
 
 void main() {
   late FakeAuthRepository auth;
@@ -88,6 +94,45 @@ void main() {
       expect(currentLocation(tester).path, '/');
       expect(find.text('Quedada borrada'), findsOneWidget);
       expect(find.text('Aún no tienes quedadas'), findsOneWidget);
+    });
+
+    testWidgets('goes home even if the notices come before the answer', (
+      tester,
+    ) async {
+      events.deleteAnswer = Completer();
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Borrar quedada');
+      await _tap(tester, 'Borrar');
+      events
+        ..emitMembers(const MemberRemoved('member-1'))
+        ..emit(const EventDeleted());
+      await tester.pumpAndSettle();
+
+      expect(find.text(_notFound), findsNothing);
+
+      events.deleteAnswer!.complete();
+      await tester.pumpAndSettle();
+
+      expect(currentLocation(tester).path, '/');
+      expect(find.text('Quedada borrada'), findsOneWidget);
+    });
+
+    testWidgets('a deletion whose answer is lost shows the event is gone', (
+      tester,
+    ) async {
+      events.deleteAnswer = Completer();
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Borrar quedada');
+      await _tap(tester, 'Borrar');
+      events.emit(const EventDeleted());
+      await tester.pumpAndSettle();
+
+      events.deleteAnswer!.completeError(EventFailure.network);
+      await tester.pumpAndSettle();
+
+      expect(find.text(_notFound), findsOneWidget);
     });
 
     testWidgets('a failed deletion is reported', (tester) async {
@@ -156,6 +201,29 @@ void main() {
       await _tap(tester, 'Abandonar');
 
       expect(events.members['event-1']!.map((m) => m.id), ['member-1']);
+      expect(currentLocation(tester).path, '/');
+      expect(find.text('Has abandonado la quedada'), findsOneWidget);
+    });
+
+    testWidgets('goes home even if the notice comes before the answer', (
+      tester,
+    ) async {
+      events.deleteAnswer = Completer();
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Abandonar quedada');
+      await _tap(tester, 'Abandonar');
+      // The event is already hidden from the user.
+      events
+        ..events = []
+        ..emitMembers(const MemberRemoved('member-2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(_notFound), findsNothing);
+
+      events.deleteAnswer!.complete();
+      await tester.pumpAndSettle();
+
       expect(currentLocation(tester).path, '/');
       expect(find.text('Has abandonado la quedada'), findsOneWidget);
     });

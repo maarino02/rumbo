@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
@@ -21,6 +22,9 @@ import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/invitation.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
+import 'package:rumbo/features/locations/domain/location_window.dart';
+import 'package:rumbo/features/locations/presentation/location_providers.dart';
+import 'package:rumbo/features/locations/presentation/on_my_way_card.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
 import 'package:rumbo/features/polls/presentation/event_polls.dart';
 import 'package:rumbo/features/polls/presentation/poll_providers.dart';
@@ -57,8 +61,13 @@ class EventDetailScreen extends ConsumerWidget {
               // Not refresh: that would close and open the real-time
               // channels.
               ref.read(eventProvider(eventId).notifier).reload(),
-              ref.refresh(eventMembersProvider(eventId).future),
+              ref.read(eventMembersProvider(eventId).notifier).reload(),
               ref.read(eventPollsProvider(eventId).notifier).reload(),
+              // Only used while the window is open.
+              if (LocationWindow.of(value)
+                      ?.isOpenAt(ref.read(clockProvider)()) ??
+                  false)
+                ref.read(liveLocationsProvider(eventId).notifier).reload(),
             ]),
             child: _EventContent(value),
           ),
@@ -160,7 +169,7 @@ class _EventMenu extends ConsumerWidget {
     await _leaveScreen(
       context,
       ref,
-      ref.read(eventsRepositoryProvider).deleteEvent(event.id),
+      ref.read(eventProvider(event.id).notifier).delete(),
       done: 'Quedada borrada',
     );
   }
@@ -180,7 +189,7 @@ class _EventMenu extends ConsumerWidget {
     await _leaveScreen(
       context,
       ref,
-      ref.read(eventsRepositoryProvider).removeMember(mine.id),
+      ref.read(eventProvider(event.id).notifier).leave(mine.id),
       done: 'Has abandonado la quedada',
     );
   }
@@ -249,6 +258,7 @@ class _EventContent extends ConsumerWidget {
                     event.startsAt,
                     event.endsAt,
                     DateTime.now(),
+                    openEnded: event.openEnded,
                   ),
           ),
           trailing: proposeDates
@@ -290,6 +300,7 @@ class _EventContent extends ConsumerWidget {
           ),
         if (description != null)
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
+        OnMyWayCard(event: event, members: members.value ?? const []),
         EventPolls(
           eventId: event.id,
           organizerId: event.organizerId,

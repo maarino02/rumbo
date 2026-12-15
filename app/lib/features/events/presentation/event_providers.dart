@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/core/presentation/live_notifier.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 
 /// One event, by id, kept up to date in real time.
@@ -17,146 +19,142 @@ import 'package:rumbo/features/events/domain/rsvp.dart';
 final eventProvider = AsyncNotifierProvider.autoDispose
     .family<EventNotifier, Event, String>(EventNotifier.new);
 
-class EventNotifier extends AsyncNotifier<Event> {
+class EventNotifier extends LiveNotifier<Event, EventChange> {
   EventNotifier(this.eventId);
 
   final String eventId;
 
-  /// How long the first load waits for the real-time subscription. Past it,
-  /// the event is loaded anyway: a late confirmation loads it again.
-  static const subscribeTimeout = Duration(seconds: 5);
+  static const subscribeTimeout = LiveNotifier.subscribeTimeout;
 
-  /// The fetch that is running, if any. A change that arrives meanwhile
-  /// marks it to fetch once more when it ends: the event it is reading may
-  /// already be old.
-  _Fetch? _fetching;
+  /// Whether the user is leaving or deleting the event. The notices about it
+  /// may come before the answer of the server: they must not replace the
+  /// event with "it no longer exists" while the screen is about to close.
+  bool _leaving = false;
 
-  /// The reload that is running, if any, so that a second one can wait for
-  /// it instead of fetching at the same time.
-  Future<void>? _reloading;
-
-  /// Subscribes first and loads after (ADR-0003), like the polls.
   @override
-  Future<Event> build() async {
-    final repository = ref.watch(eventsRepositoryProvider);
-    final fetch = _fetching = _Fetch();
-    final subscribed = Completer<void>();
-    final subscription = repository.watchEvent(eventId).listen((change) {
-      if (change is EventSubscribed && !subscribed.isCompleted) {
-        subscribed.complete();
-      } else {
-        _onChange(change);
-      }
-    });
-    final timeout = Timer(subscribeTimeout, () {
-      if (!subscribed.isCompleted) subscribed.complete();
-    });
-    ref
-      ..onDispose(subscription.cancel)
-      ..onDispose(timeout.cancel);
+  Stream<EventChange> watchChanges() =>
+      ref.watch(eventsRepositoryProvider).watchEvent(eventId);
 
-    await subscribed.future;
-    timeout.cancel();
-    return _fetch(fetch);
-  }
+  @override
+  Future<Event> fetch() =>
+      ref.read(eventsRepositoryProvider).fetchEvent(eventId);
 
-  /// Loads the event again without showing it as loading, and without
-  /// closing the subscription. If it fails, the event on screen stays, unless
-  /// it no longer exists: then the screen says so.
-  Future<void> reload() {
-    if (_fetching case final fetch?) {
-      fetch.again = true;
-      return _reloading ?? Future.value();
-    }
-    return _reloading = _reload(_fetching = _Fetch());
-  }
+  @override
+  bool isSubscribed(EventChange change) => change is EventSubscribed;
 
-  Future<void> _reload(_Fetch fetch) async {
+  @override
+  Event? apply(Event data, EventChange change) => switch (change) {
+    EventDeleted() when _leaving => data,
+    // No need to ask: there is nothing left to load.
+    EventDeleted() => throw EventFailure.notFound,
+    EventSubscribed() || EventUpdated() => null,
+  };
+
+  /// Deleted, or the user was removed from it: RLS does not tell these apart.
+  /// Either way the event must leave the screen.
+  @override
+  bool replacesData(Exception failure) => failure == EventFailure.notFound;
+
+  @override
+  Future<void> reload() => _leaving ? Future.value() : super.reload();
+
+  /// Deletes the event for everybody. Throws an `EventFailure` if it cannot.
+  Future<void> delete() =>
+      _leave(() => ref.read(eventsRepositoryProvider).deleteEvent(eventId));
+
+  /// Takes the user out of the event; [memberId] is their own row. Throws an
+  /// `EventFailure` if it cannot.
+  Future<void> leave(String memberId) =>
+      _leave(() => ref.read(eventsRepositoryProvider).removeMember(memberId));
+
+  Future<void> _leave(Future<void> Function() action) async {
+    _leaving = true;
     try {
-      final event = await _fetch(fetch);
-      if (ref.mounted) state = AsyncData(event);
-    } on EventFailure catch (failure, stackTrace) {
-      // Deleted, or the user was removed from it: RLS does not tell these
-      // apart. Any other failure keeps the event (see above).
-      if (failure == EventFailure.notFound && ref.mounted) {
-        state = AsyncError(failure, stackTrace);
-      }
-    } finally {
-      _reloading = null;
-    }
-  }
-
-  /// Fetches the event, once more while a change arrives during the fetch.
-  Future<Event> _fetch(_Fetch fetch) async {
-    try {
-      while (true) {
-        fetch.again = false;
-        final event = await ref
-            .read(eventsRepositoryProvider)
-            .fetchEvent(eventId);
-        if (!fetch.again) return event;
-      }
-    } finally {
-      // Only if no new build has started its own fetch meanwhile.
-      if (identical(_fetching, fetch)) _fetching = null;
-    }
-  }
-
-  void _onChange(EventChange change) {
-    if (_fetching case final fetch?) {
-      // Also a delete: fetching again then gives notFound.
-      fetch.again = true;
-      return;
-    }
-    switch (change) {
-      case EventDeleted():
-        // No need to ask: there is nothing left to load.
-        state = AsyncError(EventFailure.notFound, StackTrace.current);
-      case EventSubscribed() || EventUpdated():
-        unawaited(reload());
+      await action();
+    } on EventFailure {
+      _leaving = false;
+      // It may have worked even so (the answer was lost, for example), and
+      // its notice was ignored.
+      if (ref.mounted) unawaited(reload());
+      rethrow;
     }
   }
 }
 
-/// A fetch of the event in progress, and whether it must fetch once more.
-class _Fetch {
-  bool again = false;
-}
-
-/// The members of an event, and the operation that changes the user's answer.
+/// The members of an event, kept up to date in real time, and the operations
+/// that change them: the user's answer and, for the organizer, removing
+/// attendees.
 final eventMembersProvider = AsyncNotifierProvider.autoDispose
     .family<EventMembersNotifier, List<EventMember>, String>(
       EventMembersNotifier.new,
     );
 
-class EventMembersNotifier extends AsyncNotifier<List<EventMember>> {
+class EventMembersNotifier
+    extends LiveNotifier<List<EventMember>, MembersChange> {
   /// In Riverpod 3 the argument of a family arrives in the constructor.
   EventMembersNotifier(this.eventId);
 
   final String eventId;
 
   @override
-  Future<List<EventMember>> build() =>
-      ref.watch(eventsRepositoryProvider).fetchMembers(eventId);
+  Stream<MembersChange> watchChanges() =>
+      ref.watch(eventsRepositoryProvider).watchMembers(eventId);
 
-  /// Saves the user's answer and puts the saved row in the list, without
-  /// fetching the whole list again. Throws an `EventFailure` if it cannot;
-  /// the list is then left as it was.
-  Future<void> setMyRsvp(Rsvp rsvp) async {
+  @override
+  Future<List<EventMember>> fetch() =>
+      ref.read(eventsRepositoryProvider).fetchMembers(eventId);
+
+  @override
+  bool isSubscribed(MembersChange change) => change is MembersSubscribed;
+
+  @override
+  List<EventMember>? apply(List<EventMember> data, MembersChange change) {
+    switch (change) {
+      case RsvpChanged(:final memberId, :final rsvp):
+        final index = data.indexWhere((m) => m.id == memberId);
+        // Someone who joined and is not in the list yet.
+        if (index == -1) return null;
+        if (data[index].rsvp == rsvp) return data;
+        return [...data]..[index] = data[index].withRsvp(rsvp);
+      case MemberRemoved(:final memberId):
+        // Most deletes are of other events: the list must stay the same.
+        if (!data.any((m) => m.id == memberId)) return data;
+        return [
+          for (final member in data)
+            if (member.id != memberId) member,
+        ];
+      case MembersSubscribed() || MembersChanged():
+        return null;
+    }
+  }
+
+  /// If the one removed is the user, the event is no longer theirs to see:
+  /// loading it again says so.
+  @override
+  void onChange(MembersChange change) {
+    final mine = _mine;
+    super.onChange(change);
+    if (mine != null && change == MemberRemoved(mine.id)) {
+      unawaited(ref.read(eventProvider(eventId).notifier).reload());
+    }
+  }
+
+  EventMember? get _mine {
     final userId = ref.read(currentUserProvider)?.id;
-    final members = state.requireValue;
-    final mine = members.firstWhere((member) => member.userId == userId);
+    return state.value?.where((m) => m.userId == userId).firstOrNull;
+  }
 
+  /// Saves the user's answer and shows it without waiting for the real-time
+  /// notice. Throws an `EventFailure` if it cannot; the list is then left as
+  /// it was.
+  Future<void> setMyRsvp(Rsvp rsvp) async {
     final saved = await ref
         .read(eventsRepositoryProvider)
-        .setRsvp(mine.id, rsvp);
+        .setRsvp(_mine!.id, rsvp);
     // The screen may have been closed while saving: the notifier is then
     // disposed and its state can no longer be set.
     if (!ref.mounted) return;
-    state = AsyncData([
-      for (final member in state.requireValue)
-        member.id == saved.id ? saved : member,
-    ]);
+    onChange(RsvpChanged(saved.id, saved.rsvp));
   }
 
   /// Removes an attendee from the event (only the organizer can) and from
@@ -164,10 +162,7 @@ class EventMembersNotifier extends AsyncNotifier<List<EventMember>> {
   Future<void> remove(String memberId) async {
     await ref.read(eventsRepositoryProvider).removeMember(memberId);
     if (!ref.mounted) return;
-    state = AsyncData([
-      for (final member in state.requireValue)
-        if (member.id != memberId) member,
-    ]);
+    onChange(MemberRemoved(memberId));
   }
 }
 

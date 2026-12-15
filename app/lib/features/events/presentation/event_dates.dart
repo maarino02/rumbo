@@ -4,19 +4,28 @@ import 'package:intl/intl.dart';
 ///
 /// - Same day: `sáb, 15 ene · 20:00–22:00`
 /// - Several days: `sáb, 15 ene, 20:00 – dom, 16 ene, 02:00`
+/// - Without an end time ([openEnded]): `sáb, 15 ene · desde las 20:00`
 ///
 /// The year is added only when it is not the year of [now]. Without dates
 /// (still being voted), `Fecha por decidir`.
-String formatEventDates(DateTime? startsAt, DateTime? endsAt, DateTime now) {
+// openEnded is required, so no screen can forget it and show an end that
+// nobody chose.
+String formatEventDates(
+  DateTime? startsAt,
+  DateTime? endsAt,
+  DateTime now, {
+  required bool openEnded,
+}) {
   if (startsAt == null || endsAt == null) return 'Fecha por decidir';
   final start = startsAt.toLocal();
+  if (openEnded) return '${_day(start, now)} · desde las ${formatTime(start)}';
   final end = endsAt.toLocal();
   final sameDay =
       start.year == end.year &&
       start.month == end.month &&
       start.day == end.day;
   return sameDay
-      ? '${_day(start, now)} · ${_time(start)}–${_time(end)}'
+      ? '${_day(start, now)} · ${formatTime(start)}–${formatTime(end)}'
       : '${formatEventDateTime(start, now)} – ${formatEventDateTime(end, now)}';
 }
 
@@ -24,7 +33,7 @@ String formatEventDates(DateTime? startsAt, DateTime? endsAt, DateTime now) {
 /// is added only when it is not the year of [now].
 String formatEventDateTime(DateTime dateTime, DateTime now) {
   final local = dateTime.toLocal();
-  return '${_day(local, now)}, ${_time(local)}';
+  return '${_day(local, now)}, ${formatTime(local)}';
 }
 
 // The locale is explicit: the format does not depend on a global setting.
@@ -33,5 +42,7 @@ String _day(DateTime date, DateTime now) => DateFormat(
   'es',
 ).format(date);
 
+/// Only the time, like `20:05`, in local time.
 // HH:mm and not DateFormat.Hm: in Spanish, Hm has no leading zero (2:00).
-String _time(DateTime date) => DateFormat('HH:mm', 'es').format(date);
+String formatTime(DateTime dateTime) =>
+    DateFormat('HH:mm', 'es').format(dateTime.toLocal());

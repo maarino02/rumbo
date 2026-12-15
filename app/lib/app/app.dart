@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/router.dart';
+import 'package:rumbo/app/sharing_banner.dart';
 import 'package:rumbo/app/theme.dart';
 
 /// Root widget of the app.
@@ -28,6 +29,8 @@ class RumboApp extends ConsumerWidget {
       supportedLocales: const [Locale('es')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
+      // Around the navigator, so the strip stays above every screen.
+      builder: (context, child) => SharingBanner(child: child!),
     );
   }
 }

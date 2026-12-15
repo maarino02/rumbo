@@ -18,6 +18,7 @@ void main() {
         DateTime(2027, 1, 15, 20),
         DateTime(2027, 1, 15, 22),
         now,
+        openEnded: false,
       ),
       'vie, 15 ene · 20:00–22:00',
     );
@@ -29,6 +30,7 @@ void main() {
         DateTime(2027, 1, 15, 22),
         DateTime(2027, 1, 16, 2),
         now,
+        openEnded: false,
       ),
       'vie, 15 ene, 22:00 – sáb, 16 ene, 02:00',
     );
@@ -36,8 +38,25 @@ void main() {
 
   test('the year is shown only when it is not the current one', () {
     expect(
-      formatEventDates(DateTime(2028, 3, 4, 9), DateTime(2028, 3, 4, 11), now),
+      formatEventDates(
+        DateTime(2028, 3, 4, 9),
+        DateTime(2028, 3, 4, 11),
+        now,
+        openEnded: false,
+      ),
       'sáb, 4 mar 2028 · 09:00–11:00',
+    );
+  });
+
+  test('without an end time, only from when', () {
+    expect(
+      formatEventDates(
+        DateTime(2027, 1, 15, 20),
+        DateTime(2027, 1, 16, 4),
+        now,
+        openEnded: true,
+      ),
+      'vie, 15 ene · desde las 20:00',
     );
   });
 
@@ -46,13 +65,16 @@ void main() {
     final end = DateTime(2027, 1, 15, 22);
 
     expect(
-      formatEventDates(start.toUtc(), end.toUtc(), now),
-      formatEventDates(start, end, now),
+      formatEventDates(start.toUtc(), end.toUtc(), now, openEnded: false),
+      formatEventDates(start, end, now, openEnded: false),
     );
   });
 
   test('an event without dates is still being decided', () {
-    expect(formatEventDates(null, null, now), 'Fecha por decidir');
+    expect(
+      formatEventDates(null, null, now, openEnded: false),
+      'Fecha por decidir',
+    );
   });
 
   test('a single date shows its day and time', () {

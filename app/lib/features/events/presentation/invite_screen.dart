@@ -184,6 +184,7 @@ class _EventCardState extends ConsumerState<_EventCard> {
                       preview.startsAt,
                       preview.endsAt,
                       DateTime.now(),
+                      openEnded: preview.openEnded,
                     ),
                   ),
                 ),

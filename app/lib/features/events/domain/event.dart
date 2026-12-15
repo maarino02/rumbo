@@ -12,11 +12,13 @@ class Event {
     this.description,
     this.startsAt,
     this.endsAt,
+    this.openEnded = false,
     this.place,
   }) : assert(
          (startsAt == null) == (endsAt == null),
          'Start and end go together',
-       );
+       ),
+       assert(!openEnded || startsAt != null, 'Open ended needs a start');
 
   /// Builds an event from a row as PostgREST returns it.
   factory Event.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class Event {
       description: json['description'] as String?,
       startsAt: _parseDate(json['starts_at']),
       endsAt: _parseDate(json['ends_at']),
+      openEnded: json['open_ended'] as bool,
       place: placeName == null && latitude == null
           ? null
           : Place(name: placeName, latitude: latitude, longitude: longitude),
@@ -51,6 +54,10 @@ class Event {
   /// `null` while a poll decides the date (phase 4).
   final DateTime? startsAt;
   final DateTime? endsAt;
+
+  /// Nobody chose an end time: [endsAt] is only the limit of the location
+  /// window, and it is not shown.
+  final bool openEnded;
   final Place? place;
 
   /// `timestamptz` values arrive as ISO 8601 with an offset, so the result is
@@ -68,6 +75,7 @@ class Event {
       other.description == description &&
       other.startsAt == startsAt &&
       other.endsAt == endsAt &&
+      other.openEnded == openEnded &&
       other.place == place;
 
   @override
@@ -79,11 +87,12 @@ class Event {
     description,
     startsAt,
     endsAt,
+    openEnded,
     place,
   );
 
   @override
   String toString() =>
       'Event(id: $id, title: $title, startsAt: $startsAt, endsAt: $endsAt, '
-      'place: $place)';
+      'openEnded: $openEnded, place: $place)';
 }

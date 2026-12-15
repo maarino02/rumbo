@@ -39,6 +39,9 @@
 	<!-- Shown by iOS when the app opens the photo gallery to choose a profile photo. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Rumbo usa tus fotos solo para que elijas tu foto de perfil.</string>
+	<!-- Shown by iOS when the user shares their position for the first time. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rumbo usa tu ubicación para que los asistentes de una quedada vean cuánto te falta para llegar, solo mientras la compartes.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

@@ -8,7 +8,8 @@ const _row = {
   'title': 'Cena',
   'description': 'Trae postre',
   'starts_at': '2027-01-15T19:00:00+00:00',
-  'ends_at': '2027-01-15T21:00:00+00:00',
+  'ends_at': '2027-01-16T03:00:00+00:00',
+  'open_ended': true,
   'place_name': 'Casa de Ana',
   'place_lat': 40.4168,
   'place_lng': -3.7038,
@@ -32,13 +33,21 @@ void main() {
         inviteCode: 'abcdefghijklmnop',
         description: 'Trae postre',
         startsAt: DateTime.utc(2027, 1, 15, 19),
-        endsAt: DateTime.utc(2027, 1, 15, 21),
+        endsAt: DateTime.utc(2027, 1, 16, 3),
+        openEnded: true,
         place: const Place(
           name: 'Casa de Ana',
           latitude: 40.4168,
           longitude: -3.7038,
         ),
       ),
+    );
+  });
+
+  test('with or without an end time are different events', () {
+    expect(
+      Event.fromJson(_row),
+      isNot(Event.fromJson(_rowWith({'open_ended': false}))),
     );
   });
 
@@ -55,6 +64,7 @@ void main() {
         'description': null,
         'starts_at': null,
         'ends_at': null,
+        'open_ended': false,
         'place_name': null,
         'place_lat': null,
         'place_lng': null,

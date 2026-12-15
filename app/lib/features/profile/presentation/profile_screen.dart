@@ -6,6 +6,7 @@ import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_validators.dart';
+import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
@@ -72,7 +73,11 @@ class _ProfileContent extends ConsumerWidget {
                 icon: const Icon(Icons.logout),
                 label: const Text('Cerrar sesión'),
                 // The router sends the user to sign-in when the session ends.
-                onPressed: () => ref.read(authRepositoryProvider).signOut(),
+                onPressed: () async {
+                  final auth = ref.read(authRepositoryProvider);
+                  await ref.read(sharingProvider.notifier).stopToSignOut();
+                  await auth.signOut();
+                },
               ),
             ],
           ),

@@ -14,6 +14,9 @@ abstract final class AppRoutes {
   /// The form to edit an event.
   static String editEvent(String id) => '/events/$id/edit';
 
+  /// The map with the attendees on their way to an event.
+  static String liveMap(String id) => '/events/$id/live';
+
   /// The form to open a poll of [kind] (`date` or `place`, as
   /// `PollKind.dbValue`) in an event.
   static String newPoll(String id, String kind) => Uri(

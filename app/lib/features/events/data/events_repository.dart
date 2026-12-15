@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/core/data/realtime_changes.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
@@ -9,6 +8,7 @@ import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -28,7 +28,7 @@ class EventsRepository {
 
   static const _eventColumns =
       'id, organizer_id, title, description, starts_at, ends_at, '
-      'place_name, place_lat, place_lng, invite_code';
+      'open_ended, place_name, place_lat, place_lng, invite_code';
 
   /// `profile:profiles(...)` embeds the profile of each member, following the
   /// foreign key user_id -> profiles, under the key `profile`.
@@ -57,63 +57,18 @@ class EventsRepository {
     return Event.fromJson(row);
   });
 
-  /// The changes to one event, as they happen (ADR-0003).
-  ///
-  /// Listening opens a Realtime channel and cancelling closes it. The first
-  /// change is always [EventSubscribed], once the server confirms the
-  /// subscription: load the event after it, not before, so that nothing that
-  /// happens in between is missed. If the connection drops, the client joins
-  /// again on its own and [EventSubscribed] comes again.
-  ///
-  /// Realtime checks the read policy before sending an update, so only
-  /// members get them. Deletes cannot be filtered: they arrive for every
-  /// event, and only the ones of this event are passed on.
-  Stream<EventChange> watchEvent(String id) {
-    late final RealtimeChannel channel;
-    late final StreamController<EventChange> controller;
-    controller = StreamController<EventChange>(
-      onListen: () {
-        void forward(PostgresChangePayload payload) {
-          if (eventChangeFrom(payload, id) case final change?) {
-            controller.add(change);
-          }
-        }
-
-        channel = _client
-            .channel('event:$id')
-            .onPostgresChanges(
-              event: PostgresChangeEvent.update,
-              schema: 'public',
-              table: 'events',
-              filter: PostgresChangeFilter(
-                type: PostgresChangeFilterType.eq,
-                column: 'id',
-                value: id,
-              ),
-              callback: forward,
-            )
-            .onPostgresChanges(
-              // Without a filter: a delete with one never arrives.
-              event: PostgresChangeEvent.delete,
-              schema: 'public',
-              table: 'events',
-              callback: forward,
-            )
-            .subscribe((status, _) {
-              // Errors and timeouts are left alone: the client retries, and
-              // the event on screen stays until it succeeds.
-              if (status == RealtimeSubscribeStatus.subscribed) {
-                controller.add(const EventSubscribed());
-              }
-            });
-      },
-      onCancel: () async {
-        await _client.removeChannel(channel);
-        await controller.close();
-      },
-    );
-    return controller.stream;
-  }
+  /// The changes to one event, as they happen, starting with
+  /// [EventSubscribed]. See [realtimeChanges].
+  Stream<EventChange> watchEvent(String id) => realtimeChanges(
+    _client,
+    channelName: 'event:$id',
+    tables: [
+      TableChanges.updates('events', column: 'id', value: id),
+      const TableChanges.deletes('events'),
+    ],
+    subscribed: const EventSubscribed(),
+    changeFrom: (payload) => eventChangeFrom(payload, id),
+  );
 
   /// What a Realtime notice on `events` means for the event [eventId], or
   /// `null` if it is about another event.
@@ -143,6 +98,48 @@ class EventsRepository {
     return rows.map(EventMember.fromJson).toList();
   });
 
+  /// The changes to the members of an event, as they happen, starting with
+  /// [MembersSubscribed]. See [realtimeChanges].
+  Stream<MembersChange> watchMembers(String eventId) => realtimeChanges(
+    _client,
+    channelName: 'members:$eventId',
+    tables: [
+      TableChanges.inserts('event_members', column: 'event_id', value: eventId),
+      TableChanges.updates('event_members', column: 'event_id', value: eventId),
+      const TableChanges.deletes('event_members'),
+    ],
+    subscribed: const MembersSubscribed(),
+    changeFrom: membersChangeFrom,
+  );
+
+  /// What a Realtime notice on `event_members` means.
+  ///
+  /// A notice it cannot read becomes [MembersChanged]: loading the members
+  /// again is always correct.
+  @visibleForTesting
+  static MembersChange membersChangeFrom(PostgresChangePayload payload) {
+    try {
+      return switch ((
+        payload.eventType,
+        payload.newRecord,
+        payload.oldRecord,
+      )) {
+        // The only column that can change is the answer.
+        (
+          PostgresChangeEvent.update,
+          {'id': final String id, 'rsvp': final String? rsvp},
+          _,
+        ) =>
+          RsvpChanged(id, rsvp == null ? null : Rsvp.fromDb(rsvp)),
+        (PostgresChangeEvent.delete, _, {'id': final String id}) =>
+          MemberRemoved(id),
+        _ => const MembersChanged(),
+      };
+    } on FormatException {
+      return const MembersChanged();
+    }
+  }
+
   /// Creates an event organized by the user and returns it.
   ///
   /// Only the columns the user may write are sent: the organizer and the
@@ -150,13 +147,12 @@ class EventsRepository {
   Future<Event> create({
     required String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates = noDates,
     Place? place,
   }) => _guard(() async {
     final row = await _client
         .from('events')
-        .insert(_editableColumns(title, description, startsAt, endsAt, place))
+        .insert(_editableColumns(title, description, dates, place))
         .select(_eventColumns)
         .single();
     return Event.fromJson(row);
@@ -248,13 +244,12 @@ class EventsRepository {
   static Map<String, Object?> _editableColumns(
     String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates,
     Place? place,
   ) => {
     'title': title.trim(),
     'description': _nullIfBlank(description),
-    ..._dateColumns((startsAt: startsAt, endsAt: endsAt)),
+    ..._dateColumns(dates),
     ..._placeColumns(place),
   };
 
@@ -271,6 +266,7 @@ class EventsRepository {
   static Map<String, Object?> _dateColumns(EventDates dates) => {
     'starts_at': dates.startsAt?.toUtc().toIso8601String(),
     'ends_at': dates.endsAt?.toUtc().toIso8601String(),
+    'open_ended': dates.openEnded,
   };
 
   static Map<String, Object?> _placeColumns(Place? place) => {
