@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rumbo/core/presentation/live_notifier.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
@@ -6,6 +8,7 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 
 /// One event, by id, kept up to date in real time.
@@ -23,6 +26,11 @@ class EventNotifier extends LiveNotifier<Event, EventChange> {
 
   static const subscribeTimeout = LiveNotifier.subscribeTimeout;
 
+  /// Whether the user is leaving or deleting the event. The notices about it
+  /// may come before the answer of the server: they must not replace the
+  /// event with "it no longer exists" while the screen is about to close.
+  bool _leaving = false;
+
   @override
   Stream<EventChange> watchChanges() =>
       ref.watch(eventsRepositoryProvider).watchEvent(eventId);
@@ -36,6 +44,7 @@ class EventNotifier extends LiveNotifier<Event, EventChange> {
 
   @override
   Event? apply(Event data, EventChange change) => switch (change) {
+    EventDeleted() when _leaving => data,
     // No need to ask: there is nothing left to load.
     EventDeleted() => throw EventFailure.notFound,
     EventSubscribed() || EventUpdated() => null,
@@ -45,42 +54,107 @@ class EventNotifier extends LiveNotifier<Event, EventChange> {
   /// Either way the event must leave the screen.
   @override
   bool replacesData(Exception failure) => failure == EventFailure.notFound;
+
+  @override
+  Future<void> reload() => _leaving ? Future.value() : super.reload();
+
+  /// Deletes the event for everybody. Throws an `EventFailure` if it cannot.
+  Future<void> delete() =>
+      _leave(() => ref.read(eventsRepositoryProvider).deleteEvent(eventId));
+
+  /// Takes the user out of the event; [memberId] is their own row. Throws an
+  /// `EventFailure` if it cannot.
+  Future<void> leave(String memberId) =>
+      _leave(() => ref.read(eventsRepositoryProvider).removeMember(memberId));
+
+  Future<void> _leave(Future<void> Function() action) async {
+    _leaving = true;
+    try {
+      await action();
+    } on EventFailure {
+      _leaving = false;
+      // It may have worked even so (the answer was lost, for example), and
+      // its notice was ignored.
+      if (ref.mounted) unawaited(reload());
+      rethrow;
+    }
+  }
 }
 
-/// The members of an event, and the operation that changes the user's answer.
+/// The members of an event, kept up to date in real time, and the operations
+/// that change them: the user's answer and, for the organizer, removing
+/// attendees.
 final eventMembersProvider = AsyncNotifierProvider.autoDispose
     .family<EventMembersNotifier, List<EventMember>, String>(
       EventMembersNotifier.new,
     );
 
-class EventMembersNotifier extends AsyncNotifier<List<EventMember>> {
+class EventMembersNotifier
+    extends LiveNotifier<List<EventMember>, MembersChange> {
   /// In Riverpod 3 the argument of a family arrives in the constructor.
   EventMembersNotifier(this.eventId);
 
   final String eventId;
 
   @override
-  Future<List<EventMember>> build() =>
-      ref.watch(eventsRepositoryProvider).fetchMembers(eventId);
+  Stream<MembersChange> watchChanges() =>
+      ref.watch(eventsRepositoryProvider).watchMembers(eventId);
 
-  /// Saves the user's answer and puts the saved row in the list, without
-  /// fetching the whole list again. Throws an `EventFailure` if it cannot;
-  /// the list is then left as it was.
-  Future<void> setMyRsvp(Rsvp rsvp) async {
+  @override
+  Future<List<EventMember>> fetch() =>
+      ref.read(eventsRepositoryProvider).fetchMembers(eventId);
+
+  @override
+  bool isSubscribed(MembersChange change) => change is MembersSubscribed;
+
+  @override
+  List<EventMember>? apply(List<EventMember> data, MembersChange change) {
+    switch (change) {
+      case RsvpChanged(:final memberId, :final rsvp):
+        final index = data.indexWhere((m) => m.id == memberId);
+        // Someone who joined and is not in the list yet.
+        if (index == -1) return null;
+        if (data[index].rsvp == rsvp) return data;
+        return [...data]..[index] = data[index].withRsvp(rsvp);
+      case MemberRemoved(:final memberId):
+        // Most deletes are of other events: the list must stay the same.
+        if (!data.any((m) => m.id == memberId)) return data;
+        return [
+          for (final member in data)
+            if (member.id != memberId) member,
+        ];
+      case MembersSubscribed() || MembersChanged():
+        return null;
+    }
+  }
+
+  /// If the one removed is the user, the event is no longer theirs to see:
+  /// loading it again says so.
+  @override
+  void onChange(MembersChange change) {
+    final mine = _mine;
+    super.onChange(change);
+    if (mine != null && change == MemberRemoved(mine.id)) {
+      unawaited(ref.read(eventProvider(eventId).notifier).reload());
+    }
+  }
+
+  EventMember? get _mine {
     final userId = ref.read(currentUserProvider)?.id;
-    final members = state.requireValue;
-    final mine = members.firstWhere((member) => member.userId == userId);
+    return state.value?.where((m) => m.userId == userId).firstOrNull;
+  }
 
+  /// Saves the user's answer and shows it without waiting for the real-time
+  /// notice. Throws an `EventFailure` if it cannot; the list is then left as
+  /// it was.
+  Future<void> setMyRsvp(Rsvp rsvp) async {
     final saved = await ref
         .read(eventsRepositoryProvider)
-        .setRsvp(mine.id, rsvp);
+        .setRsvp(_mine!.id, rsvp);
     // The screen may have been closed while saving: the notifier is then
     // disposed and its state can no longer be set.
     if (!ref.mounted) return;
-    state = AsyncData([
-      for (final member in state.requireValue)
-        member.id == saved.id ? saved : member,
-    ]);
+    onChange(RsvpChanged(saved.id, saved.rsvp));
   }
 
   /// Removes an attendee from the event (only the organizer can) and from
@@ -88,10 +162,7 @@ class EventMembersNotifier extends AsyncNotifier<List<EventMember>> {
   Future<void> remove(String memberId) async {
     await ref.read(eventsRepositoryProvider).removeMember(memberId);
     if (!ref.mounted) return;
-    state = AsyncData([
-      for (final member in state.requireValue)
-        if (member.id != memberId) member,
-    ]);
+    onChange(MemberRemoved(memberId));
   }
 }
 

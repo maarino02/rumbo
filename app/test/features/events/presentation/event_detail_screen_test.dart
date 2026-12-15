@@ -7,6 +7,7 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
@@ -359,6 +360,102 @@ void main() {
 
       expect(events.eventCalls.last, 'cancel');
       expect(events.subscriptions, 0);
+      expect(events.memberSubscriptions, 0);
+    });
+
+    testWidgets('someone who joins appears with their name', (tester) async {
+      await openEvent(tester);
+      events.members['event-1']!.add(
+        testMember(
+          id: 'member-3',
+          profile: Profile(
+            id: 'user-3',
+            displayName: 'Marta',
+            updatedAt: DateTime.utc(2026, 12, 2),
+          ),
+          role: MemberRole.attendee,
+          rsvp: null,
+        ),
+      );
+
+      events.emitMembers(const MembersChanged());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Marta'), findsOneWidget);
+      expect(find.text('1 va · 2 sin responder'), findsOneWidget);
+    });
+
+    testWidgets('an answer is shown without asking again', (tester) async {
+      await openEvent(tester);
+
+      events.emitMembers(const RsvpChanged('member-2', Rsvp.maybe));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 va · 1 quizá'), findsOneWidget);
+      expect(events.memberFetches, 1);
+    });
+
+    testWidgets('an answer of someone not in the list loads it again', (
+      tester,
+    ) async {
+      await openEvent(tester);
+
+      events.emitMembers(const RsvpChanged('member-3', Rsvp.going));
+      await tester.pumpAndSettle();
+
+      expect(events.memberFetches, 2);
+    });
+
+    testWidgets('someone who leaves disappears without asking again', (
+      tester,
+    ) async {
+      await openEvent(tester);
+
+      events.emitMembers(const MemberRemoved('member-2'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Luis'), findsNothing);
+      expect(find.text('1 va'), findsOneWidget);
+      expect(events.memberFetches, 1);
+      expect(events.eventFetches, 1);
+    });
+
+    testWidgets('someone leaving another event changes nothing', (
+      tester,
+    ) async {
+      await openEvent(tester);
+
+      // Deletes cannot be filtered: they arrive for every event.
+      events.emitMembers(const MemberRemoved('member-of-another-event'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 va · 1 sin responder'), findsOneWidget);
+      expect(events.memberFetches, 1);
+      expect(events.eventFetches, 1);
+    });
+
+    testWidgets('when the user is removed, the event leaves the screen', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      // Row-Level Security no longer lets the user read it.
+      events.events = [];
+
+      events.emitMembers(const MemberRemoved('member-1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(notFound), findsOneWidget);
+      expect(find.text('Cena'), findsNothing);
+    });
+
+    testWidgets('pulling to refresh loads the members again', (tester) async {
+      await openEvent(tester);
+
+      await tester.fling(find.text('Organiza Ana'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(events.memberFetches, 2);
+      expect(events.memberSubscriptions, 1);
     });
   });
 }

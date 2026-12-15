@@ -38,6 +38,15 @@ class EventMember {
 
   String get userId => profile.id;
 
+  /// This member with another answer.
+  EventMember withRsvp(Rsvp? rsvp) => EventMember(
+    id: id,
+    role: role,
+    rsvp: rsvp,
+    joinedAt: joinedAt,
+    profile: profile,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is EventMember &&

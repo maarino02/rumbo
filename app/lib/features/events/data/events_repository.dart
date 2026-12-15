@@ -8,6 +8,7 @@ import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
+import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -96,6 +97,48 @@ class EventsRepository {
         .order('joined_at', ascending: true);
     return rows.map(EventMember.fromJson).toList();
   });
+
+  /// The changes to the members of an event, as they happen, starting with
+  /// [MembersSubscribed]. See [realtimeChanges].
+  Stream<MembersChange> watchMembers(String eventId) => realtimeChanges(
+    _client,
+    channelName: 'members:$eventId',
+    tables: [
+      TableChanges.inserts('event_members', column: 'event_id', value: eventId),
+      TableChanges.updates('event_members', column: 'event_id', value: eventId),
+      const TableChanges.deletes('event_members'),
+    ],
+    subscribed: const MembersSubscribed(),
+    changeFrom: membersChangeFrom,
+  );
+
+  /// What a Realtime notice on `event_members` means.
+  ///
+  /// A notice it cannot read becomes [MembersChanged]: loading the members
+  /// again is always correct.
+  @visibleForTesting
+  static MembersChange membersChangeFrom(PostgresChangePayload payload) {
+    try {
+      return switch ((
+        payload.eventType,
+        payload.newRecord,
+        payload.oldRecord,
+      )) {
+        // The only column that can change is the answer.
+        (
+          PostgresChangeEvent.update,
+          {'id': final String id, 'rsvp': final String? rsvp},
+          _,
+        ) =>
+          RsvpChanged(id, rsvp == null ? null : Rsvp.fromDb(rsvp)),
+        (PostgresChangeEvent.delete, _, {'id': final String id}) =>
+          MemberRemoved(id),
+        _ => const MembersChanged(),
+      };
+    } on FormatException {
+      return const MembersChanged();
+    }
+  }
 
   /// Creates an event organized by the user and returns it.
   ///

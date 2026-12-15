@@ -57,7 +57,7 @@ class EventDetailScreen extends ConsumerWidget {
               // Not refresh: that would close and open the real-time
               // channels.
               ref.read(eventProvider(eventId).notifier).reload(),
-              ref.refresh(eventMembersProvider(eventId).future),
+              ref.read(eventMembersProvider(eventId).notifier).reload(),
               ref.read(eventPollsProvider(eventId).notifier).reload(),
             ]),
             child: _EventContent(value),
@@ -160,7 +160,7 @@ class _EventMenu extends ConsumerWidget {
     await _leaveScreen(
       context,
       ref,
-      ref.read(eventsRepositoryProvider).deleteEvent(event.id),
+      ref.read(eventProvider(event.id).notifier).delete(),
       done: 'Quedada borrada',
     );
   }
@@ -180,7 +180,7 @@ class _EventMenu extends ConsumerWidget {
     await _leaveScreen(
       context,
       ref,
-      ref.read(eventsRepositoryProvider).removeMember(mine.id),
+      ref.read(eventProvider(event.id).notifier).leave(mine.id),
       done: 'Has abandonado la quedada',
     );
   }
