@@ -77,4 +77,48 @@ class FakeLocationsRepository extends Fake implements LocationsRepository {
     if (failure case final failure?) throw failure;
     return [...?locations[eventId]];
   }
+
+  /// What was sent with [share], [stopSharing] and [markArrived], in order:
+  /// `share 40.5`, `stop event-1` and `arrive event-1`.
+  final sent = <String>[];
+
+  /// The travel mode of every [share], in order.
+  final travelModes = <TravelMode>[];
+
+  /// When set, [share] or [stopSharing] waits for it.
+  Completer<void>? sharePending;
+  Completer<void>? stopPending;
+
+  /// When set, [share], [stopSharing] or [markArrived] fails with it.
+  LocationFailure? shareFailure;
+  LocationFailure? stopFailure;
+  LocationFailure? arriveFailure;
+
+  @override
+  Future<RouteEstimate> share({
+    required String eventId,
+    required double latitude,
+    required double longitude,
+    required double accuracyM,
+    required TravelMode travelMode,
+  }) async {
+    sent.add('share $latitude');
+    travelModes.add(travelMode);
+    await sharePending?.future;
+    if (shareFailure case final failure?) throw failure;
+    return (distanceM: null, eta: null);
+  }
+
+  @override
+  Future<void> stopSharing(String eventId) async {
+    sent.add('stop $eventId');
+    await stopPending?.future;
+    if (stopFailure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> markArrived(String eventId) async {
+    sent.add('arrive $eventId');
+    if (arriveFailure case final failure?) throw failure;
+  }
 }
