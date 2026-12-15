@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed in release builds to reach Supabase (debug and profile builds add it on their own). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- To share the position on the way to an event, only while the app is open: the
+         background permission is not requested. Android 12 and later require asking for
+         both, and the user can choose to give only the approximate one. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="Rumbo"
         android:name="${applicationName}"
