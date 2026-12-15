@@ -9,19 +9,15 @@ import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/domain/traveller.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 
-/// From this age on, a position is shown with how old it is.
-const _oldAfter = Duration(minutes: 2);
-
 /// Where an attendee is, like `Llega a las 20:45 · 1,2 km · hace 5 min`.
 ///
 /// The hour and not the time left: it still makes sense some minutes later,
 /// when no new position has come.
 String arrivalText(LiveLocation location, Place? place, DateTime now) {
   if (location.hasArrivedAt(place)) return 'Ha llegado';
-  final age = now.difference(location.updatedAt);
   return [
     ..._distanceLeft(location, place),
-    if (age > _oldAfter) _ago(age),
+    if (location.isOutOfDateAt(now)) _ago(now.difference(location.updatedAt)),
     if (location.isApproximate) 'ubicación aproximada',
   ].join(' · ');
 }

@@ -95,6 +95,13 @@ class LiveLocation {
   /// approximate location.
   static const approximateFromM = 500;
 
+  /// From this age on, a position may no longer be where the attendee is:
+  /// they stopped moving, or their phone stopped sending it.
+  static const outOfDateAfter = Duration(minutes: 2);
+
+  bool isOutOfDateAt(DateTime now) =>
+      now.difference(updatedAt) > outOfDateAfter;
+
   bool get isApproximate => accuracyM >= approximateFromM;
 
   /// When the attendee arrives, as computed when they shared the position, or

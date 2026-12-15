@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/core/now_provider.dart';
 import 'package:rumbo/core/presentation/map/osm_map_layers.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
+import 'package:rumbo/features/locations/domain/live_location.dart';
+import 'package:rumbo/features/locations/domain/location_window.dart';
 import 'package:rumbo/features/locations/domain/traveller.dart';
 import 'package:rumbo/features/locations/presentation/location_providers.dart';
 import 'package:rumbo/features/locations/presentation/location_texts.dart';
@@ -26,6 +28,7 @@ class LiveMapScreen extends ConsumerWidget {
     final event = ref.watch(eventProvider(eventId));
     final members = ref.watch(eventMembersProvider(eventId));
     final locations = ref.watch(liveLocationsProvider(eventId));
+    final now = ref.watch(nowProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('En camino')),
       body: SafeArea(
@@ -37,10 +40,18 @@ class LiveMapScreen extends ConsumerWidget {
             AsyncValue(value: final members?),
             AsyncValue(value: final locations?),
           ) =>
-            _LiveMap(
-              place: event.place,
-              travellers: travellersByArrival(members, locations, event.place),
-            ),
+            // When the window closes the database deletes the positions, but
+            // the notice of a deletion may get lost: this screen does not
+            // wait for it.
+            switch (LocationWindow.of(event)) {
+              final window? when window.isOverAt(now) => const _Closed(),
+              final window => _LiveMap(
+                place: event.place,
+                travellers: window != null && window.isOpenAt(now)
+                    ? travellersByArrival(members, locations, event.place)
+                    : const [],
+              ),
+            },
           (AsyncError(), _, _) ||
           (_, AsyncError(), _) ||
           (_, _, AsyncError()) => _LoadError(
@@ -123,7 +134,7 @@ class _LiveMapState extends ConsumerState<_LiveMap> {
                     const OsmTileLayer(),
                     _ApproximateAreas(travellers),
                     if (_placePoint case final point?) PlacePinLayer(point),
-                    _TravellerMarkers(travellers),
+                    _TravellerMarkers(travellers, widget.place, now),
                     const OsmAttribution(),
                   ],
                 ),
@@ -179,9 +190,16 @@ LatLng _pointOf(Traveller traveller) =>
 
 /// The photo of each attendee where they are.
 class _TravellerMarkers extends StatelessWidget {
-  const _TravellerMarkers(this.travellers);
+  const _TravellerMarkers(this.travellers, this.place, this.now);
 
   final List<Traveller> travellers;
+  final Place? place;
+  final DateTime now;
+
+  /// Faded when they may no longer be there. Not those who have arrived:
+  /// they stop sending their position, and they are still at the place.
+  double _opacityOf(LiveLocation location) =>
+      location.isOutOfDateAt(now) && !location.hasArrivedAt(place) ? 0.5 : 1;
 
   static const _radius = 18.0;
   static const _border = 3.0;
@@ -204,12 +222,15 @@ class _TravellerMarkers extends StatelessWidget {
               label: '${traveller.member.profile.displayName} en el mapa',
               // Not the initial inside the circle.
               excludeSemantics: true,
-              child: CircleAvatar(
-                radius: _radius + _border,
-                backgroundColor: color,
-                child: ProfileAvatar(
-                  profile: traveller.member.profile,
-                  radius: _radius,
+              child: Opacity(
+                opacity: _opacityOf(traveller.location),
+                child: CircleAvatar(
+                  radius: _radius + _border,
+                  backgroundColor: color,
+                  child: ProfileAvatar(
+                    profile: traveller.member.profile,
+                    radius: _radius,
+                  ),
                 ),
               ),
             ),
@@ -246,7 +267,8 @@ class _ApproximateAreas extends StatelessWidget {
   }
 }
 
-/// Who computes the distances and the arrival times.
+/// Who computes the distances and the arrival times, in the words their terms
+/// of service ask for.
 class _RoutesAttribution extends StatelessWidget {
   const _RoutesAttribution();
 
@@ -256,8 +278,24 @@ class _RoutesAttribution extends StatelessWidget {
     child: TextButton(
       onPressed: () => launchUrl(_routesUrl),
       child: Text(
-        'Distancias y horas: © openrouteservice.org by HeiGIT',
+        '© openrouteservice by HeiGIT | Data from OpenStreetMap',
         style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ),
+  );
+}
+
+/// What is left once nobody can share or see a position any more.
+class _Closed extends StatelessWidget {
+  const _Closed();
+
+  @override
+  Widget build(BuildContext context) => const Center(
+    child: Padding(
+      padding: EdgeInsets.all(24),
+      child: Text(
+        'Ya no se comparte la ubicación en esta quedada.',
+        textAlign: TextAlign.center,
       ),
     ),
   );
