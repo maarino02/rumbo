@@ -13,6 +13,8 @@ LiveLocation testLocation({
   String userId = 'user-2',
   double latitude = 40.4168,
   double longitude = -3.7038,
+  double accuracyM = 12,
+  Duration? eta = const Duration(minutes: 10),
   DateTime? updatedAt,
   DateTime? arrivedAt,
 }) => LiveLocation(
@@ -20,10 +22,11 @@ LiveLocation testLocation({
   userId: userId,
   latitude: latitude,
   longitude: longitude,
-  accuracyM: 12,
+  accuracyM: accuracyM,
   travelMode: TravelMode.walking,
-  distanceM: 850,
-  eta: const Duration(minutes: 10),
+  // Both or none, as the route service gives them.
+  distanceM: eta == null ? null : 850,
+  eta: eta,
   updatedAt: updatedAt ?? DateTime.utc(2027, 1, 15, 19),
   arrivedAt: arrivedAt,
 );

@@ -90,6 +90,20 @@ class LiveLocation {
   /// as `mark_arrived()` in the database, which is the one that decides.
   static const canMarkArrivalWithinM = 500;
 
+  /// From this radius on, in metres, the position only says roughly where the
+  /// attendee is. It is what the phones give when the user chooses to share an
+  /// approximate location.
+  static const approximateFromM = 500;
+
+  bool get isApproximate => accuracyM >= approximateFromM;
+
+  /// When the attendee arrives, as computed when they shared the position, or
+  /// `null` without a route.
+  DateTime? get expectedArrival => switch (eta) {
+    final eta? => updatedAt.add(eta),
+    null => null,
+  };
+
   /// Metres to [place] in a straight line, or `null` if it has no coordinates.
   ///
   /// Not [distanceM]: the route may be missing, and it can be long for

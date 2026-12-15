@@ -16,7 +16,7 @@ String formatEventDates(DateTime? startsAt, DateTime? endsAt, DateTime now) {
       start.month == end.month &&
       start.day == end.day;
   return sameDay
-      ? '${_day(start, now)} · ${_time(start)}–${_time(end)}'
+      ? '${_day(start, now)} · ${formatTime(start)}–${formatTime(end)}'
       : '${formatEventDateTime(start, now)} – ${formatEventDateTime(end, now)}';
 }
 
@@ -24,7 +24,7 @@ String formatEventDates(DateTime? startsAt, DateTime? endsAt, DateTime now) {
 /// is added only when it is not the year of [now].
 String formatEventDateTime(DateTime dateTime, DateTime now) {
   final local = dateTime.toLocal();
-  return '${_day(local, now)}, ${_time(local)}';
+  return '${_day(local, now)}, ${formatTime(local)}';
 }
 
 // The locale is explicit: the format does not depend on a global setting.
@@ -33,5 +33,7 @@ String _day(DateTime date, DateTime now) => DateFormat(
   'es',
 ).format(date);
 
+/// Only the time, like `20:05`, in local time.
 // HH:mm and not DateFormat.Hm: in Spanish, Hm has no leading zero (2:00).
-String _time(DateTime date) => DateFormat('HH:mm', 'es').format(date);
+String formatTime(DateTime dateTime) =>
+    DateFormat('HH:mm', 'es').format(dateTime.toLocal());
