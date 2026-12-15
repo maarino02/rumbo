@@ -154,6 +154,24 @@ Invitation links point to the `WEB_URL` of the config file. With the local stack
 look like `http://localhost:3000/invite/?code=...`: open one in the browser where the web
 app is running to try joining an event.
 
+### Simulate attendees
+
+With the local stack and the route service running, the simulator moves three fake
+attendees (walking, cycling and driving) towards an event. It needs Python 3.13 and
+nothing else.
+
+1. In the app, create an event that starts in less than an hour, with a place on the map.
+2. Copy its invitation link and pass the code at the end of it:
+
+   ```sh
+   python simulator/simulate.py --invite CODE
+   ```
+
+They share a position every 10 seconds and move 10 times faster than in real life, so they
+arrive in about two minutes (change it with `--interval` and `--speed`). Each run makes
+about 30 requests to openrouteservice. Press Ctrl+C to stop and delete their positions.
+The simulator refuses to run against anything other than a local stack.
+
 ### Checks
 
 The same checks run in CI on every pull request:
@@ -175,6 +193,12 @@ deno check --frozen *.ts
 deno test --frozen      # fake services: no database, network or key needed
 ```
 
+And for the simulator, from `simulator`:
+
+```sh
+python -m unittest      # no database or network needed
+```
+
 The code structure of the app is described in [app/README.md](app/README.md).
 
 ## Continuous integration
@@ -188,6 +212,7 @@ GitHub Actions runs on every pull request and on `main`:
   runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
 - **Edge Function**: formats, lints, type-checks and tests the `update-location` function
   with Deno, checking that `deno.lock` matches its `deno.json` (Ubuntu)
+- **Simulator**: runs the Python tests of the simulator (Ubuntu)
 
 All checks except the iOS build are required to merge into `main`. The iOS build runs on
 macOS runners, which can take a long time to start: it still runs on every pull request
