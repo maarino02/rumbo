@@ -117,7 +117,7 @@ erDiagram
 | `polls` | A date or place vote. | At most one open poll of each kind per event, and only for what the event does not have yet. Closed by a job or by its organizer; the winner is copied to the event. |
 | `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. They cannot change once created: that would change the meaning of the votes. |
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
-| `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. |
+| `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
 | `push_tokens` | Devices that receive push notifications. | Android and web only (FCM). iOS uses local notifications. |
 
@@ -254,6 +254,9 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 - Each user can always read their own position: a `DELETE` with `WHERE` or `RETURNING`
   must also pass the read policy, so otherwise nobody could stop sharing once the
   window had closed.
+- `arrived_at` is not in the column privileges: only `mark_arrived()` writes it, so the
+  500 m rule cannot be skipped with a direct update. The rule prevents mistakes, not
+  cheating: the position comes from the phone, as the arrival time does.
 - The location window is half-open, `[start - 1 hour, end + 1 hour)`: the job that
   deletes expired positions uses its negation, so they never disagree about an instant.
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
@@ -306,12 +309,15 @@ voted in which event.
 | `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
 | `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Used by the policies of `live_locations`. |
 | `share_location(eid, lat, lng, accuracy_m, travel_mode, distance_m, eta_s)` | `security invoker` function | Inserts the caller's position in the event, or overwrites it. Raises `42501` outside the window, for non-members and for members who answered `not_going`. |
+| `mark_arrived(eid)` | `security definer` function | Sets `arrived_at` on the caller's position if it is at most 500 m away from the place of the event, in a straight line. Marking twice keeps the first time. Raises `P0002` if the caller is not sharing in that event, `42501` outside the window, and `23514` if they are too far or the event has no place on the map. |
+| `clear_arrival()` | Trigger on `live_locations` update of `lat` or `lng` | Sharing a position again undoes the arrival. |
+| `private.distance_m(lat_a, lng_a, lat_b, lng_b)` | Function | Straight-line distance in metres (haversine). Used by `mark_arrived()`. |
 | `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
 | `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
 
-`event_preview`, `join_event`, `regenerate_invite_code` and `close_poll_now` stay in
-`public` on purpose: they are the API for invitations and polls, so signed-in users call
-them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
+`event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now` and
+`mark_arrived` stay in `public` on purpose: they are the API for invitations, polls and
+arrivals, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
 SECURITY DEFINER Function"), and that warning is expected: each one checks the caller
 itself. `create_poll` runs as the caller, so it is not flagged.
 
