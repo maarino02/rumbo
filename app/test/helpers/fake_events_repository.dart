@@ -6,6 +6,7 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/event_length.dart';
 import 'package:rumbo/features/events/domain/event_member.dart';
 import 'package:rumbo/features/events/domain/event_preview.dart';
 import 'package:rumbo/features/events/domain/member_role.dart';
@@ -24,6 +25,7 @@ Event testEvent({
   String organizerId = 'user-1',
   DateTime? startsAt,
   DateTime? endsAt,
+  bool openEnded = false,
   bool undated = false,
   Place? place,
 }) {
@@ -34,7 +36,11 @@ Event testEvent({
     title: title,
     inviteCode: 'code-$id',
     startsAt: start,
-    endsAt: undated ? null : endsAt ?? start!.add(const Duration(hours: 2)),
+    endsAt: undated
+        ? null
+        : endsAt ??
+              start!.add(openEnded ? openEndedLength : defaultEventLength),
+    openEnded: openEnded,
     place: place,
   );
 }
@@ -208,7 +214,12 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     // Like the database: only the columns sent change.
     final description = edit.description?.trim();
     final dates =
-        edit.dates ?? (startsAt: current.startsAt, endsAt: current.endsAt);
+        edit.dates ??
+        (
+          startsAt: current.startsAt,
+          endsAt: current.endsAt,
+          openEnded: current.openEnded,
+        );
     return events[index] = Event(
       id: id,
       organizerId: current.organizerId,
@@ -221,6 +232,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
           : description,
       startsAt: dates.startsAt,
       endsAt: dates.endsAt,
+      openEnded: dates.openEnded,
       place: edit.place == null ? current.place : edit.place!.value,
     );
   }
@@ -244,6 +256,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       isMember: events.any((e) => e.id == event.id),
       startsAt: event.startsAt,
       endsAt: event.endsAt,
+      openEnded: event.openEnded,
       placeName: event.place?.name,
     );
   }
@@ -284,6 +297,7 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       description: current.description,
       startsAt: current.startsAt,
       endsAt: current.endsAt,
+      openEnded: current.openEnded,
       place: current.place,
     );
     return code;
@@ -318,28 +332,20 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   }
 
   /// The arguments of the last [create], as the screen sent them.
-  ({
-    String title,
-    String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
-    Place? place,
-  })?
+  ({String title, String? description, EventDates dates, Place? place})?
   created;
 
   @override
   Future<Event> create({
     required String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates = noDates,
     Place? place,
   }) async {
     created = (
       title: title,
       description: description,
-      startsAt: startsAt,
-      endsAt: endsAt,
+      dates: dates,
       place: place,
     );
     await pending?.future;
@@ -350,8 +356,9 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       organizerId: 'user-1',
       title: title.trim(),
       inviteCode: 'new-code',
-      startsAt: startsAt,
-      endsAt: endsAt,
+      startsAt: dates.startsAt,
+      endsAt: dates.endsAt,
+      openEnded: dates.openEnded,
       place: place,
     );
     events.add(event);

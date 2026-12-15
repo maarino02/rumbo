@@ -4,12 +4,21 @@ import 'package:intl/intl.dart';
 ///
 /// - Same day: `sáb, 15 ene · 20:00–22:00`
 /// - Several days: `sáb, 15 ene, 20:00 – dom, 16 ene, 02:00`
+/// - Without an end time ([openEnded]): `sáb, 15 ene · desde las 20:00`
 ///
 /// The year is added only when it is not the year of [now]. Without dates
 /// (still being voted), `Fecha por decidir`.
-String formatEventDates(DateTime? startsAt, DateTime? endsAt, DateTime now) {
+// openEnded is required, so no screen can forget it and show an end that
+// nobody chose.
+String formatEventDates(
+  DateTime? startsAt,
+  DateTime? endsAt,
+  DateTime now, {
+  required bool openEnded,
+}) {
   if (startsAt == null || endsAt == null) return 'Fecha por decidir';
   final start = startsAt.toLocal();
+  if (openEnded) return '${_day(start, now)} · desde las ${formatTime(start)}';
   final end = endsAt.toLocal();
   final sameDay =
       start.year == end.year &&

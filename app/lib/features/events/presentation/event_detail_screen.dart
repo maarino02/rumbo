@@ -258,6 +258,7 @@ class _EventContent extends ConsumerWidget {
                     event.startsAt,
                     event.endsAt,
                     DateTime.now(),
+                    openEnded: event.openEnded,
                   ),
           ),
           trailing: proposeDates

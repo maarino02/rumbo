@@ -28,7 +28,7 @@ class EventsRepository {
 
   static const _eventColumns =
       'id, organizer_id, title, description, starts_at, ends_at, '
-      'place_name, place_lat, place_lng, invite_code';
+      'open_ended, place_name, place_lat, place_lng, invite_code';
 
   /// `profile:profiles(...)` embeds the profile of each member, following the
   /// foreign key user_id -> profiles, under the key `profile`.
@@ -147,13 +147,12 @@ class EventsRepository {
   Future<Event> create({
     required String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates = noDates,
     Place? place,
   }) => _guard(() async {
     final row = await _client
         .from('events')
-        .insert(_editableColumns(title, description, startsAt, endsAt, place))
+        .insert(_editableColumns(title, description, dates, place))
         .select(_eventColumns)
         .single();
     return Event.fromJson(row);
@@ -245,13 +244,12 @@ class EventsRepository {
   static Map<String, Object?> _editableColumns(
     String title,
     String? description,
-    DateTime? startsAt,
-    DateTime? endsAt,
+    EventDates dates,
     Place? place,
   ) => {
     'title': title.trim(),
     'description': _nullIfBlank(description),
-    ..._dateColumns((startsAt: startsAt, endsAt: endsAt)),
+    ..._dateColumns(dates),
     ..._placeColumns(place),
   };
 
@@ -268,6 +266,7 @@ class EventsRepository {
   static Map<String, Object?> _dateColumns(EventDates dates) => {
     'starts_at': dates.startsAt?.toUtc().toIso8601String(),
     'ends_at': dates.endsAt?.toUtc().toIso8601String(),
+    'open_ended': dates.openEnded,
   };
 
   static Map<String, Object?> _placeColumns(Place? place) => {

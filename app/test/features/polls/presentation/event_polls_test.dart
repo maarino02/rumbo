@@ -96,6 +96,34 @@ void main() {
     );
   });
 
+  testWidgets('a date without an end time shows only its start', (
+    tester,
+  ) async {
+    polls.polls['event-1'] = [
+      Poll(
+        id: 'poll-1',
+        eventId: 'event-1',
+        kind: PollKind.date,
+        closesAt: DateTime.utc(2099, 1, 10, 19),
+        options: [
+          PollOption(
+            id: 'option-1',
+            position: 1,
+            choice: DateChoice(
+              startsAt: DateTime.utc(2099, 1, 15, 19),
+              endsAt: DateTime.utc(2099, 1, 16, 3),
+              openEnded: true,
+            ),
+            votes: const [],
+          ),
+        ],
+      ),
+    ];
+    await openEvent(tester);
+
+    expect(_option('· desde las '), findsOneWidget);
+  });
+
   testWidgets('the header says the date is being voted', (tester) async {
     await openEvent(tester);
 

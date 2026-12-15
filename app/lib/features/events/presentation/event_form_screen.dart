@@ -11,17 +11,16 @@ import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
+import 'package:rumbo/features/events/domain/event_length.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/event_validators.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
+import 'package:rumbo/features/events/presentation/open_ended_switch.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/places/presentation/place_picker.dart';
-
-/// The default length of an event, as in the data model.
-const defaultEventLength = Duration(hours: 2);
 
 /// Form to create an event or, given [event], to edit it: title,
 /// description, place and dates.
@@ -58,6 +57,9 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   /// In local time, as the pickers return them. Converted to UTC when sent.
   DateTime? _startsAt;
   DateTime? _endsAt;
+
+  /// No end time: [_endsAt] follows the start and is not shown.
+  var _openEnded = false;
   var _undated = false;
 
   // Errors of the dates, which are not text fields of the Form.
@@ -72,15 +74,25 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   // from them, so what others wrote meanwhile is kept.
   var _baseTitle = '';
   var _baseDescription = '';
-  EventDates _baseDates = (startsAt: null, endsAt: null);
+  EventDates _baseDates = noDates;
   Place? _basePlace;
 
   bool get _isNew => widget.event == null;
 
   /// The dates as the form would save them, in UTC like the event's.
   EventDates get _dates => _undated
-      ? (startsAt: null, endsAt: null)
-      : (startsAt: _startsAt?.toUtc(), endsAt: _endsAt?.toUtc());
+      ? noDates
+      : (
+          startsAt: _startsAt?.toUtc(),
+          endsAt: _endsAt?.toUtc(),
+          openEnded: _openEnded,
+        );
+
+  static EventDates _datesOf(Event event) => (
+    startsAt: event.startsAt,
+    endsAt: event.endsAt,
+    openEnded: event.openEnded,
+  );
 
   @override
   void initState() {
@@ -110,7 +122,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     super.didUpdateWidget(oldWidget);
     final event = widget.event;
     if (event == null) return;
-    final dates = (startsAt: event.startsAt, endsAt: event.endsAt);
+    final dates = _datesOf(event);
     if (_dates == _baseDates && dates != _baseDates) _showDates(event);
     if (_place == _basePlace && event.place != _basePlace) {
       _place = _basePlace = event.place;
@@ -118,10 +130,11 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   }
 
   void _showDates(Event event) {
-    _baseDates = (startsAt: event.startsAt, endsAt: event.endsAt);
+    _baseDates = _datesOf(event);
     _undated = event.startsAt == null;
     _startsAt = event.startsAt?.toLocal();
     _endsAt = event.endsAt?.toLocal();
+    _openEnded = event.openEnded;
     _startError = null;
     _endError = null;
   }
@@ -168,7 +181,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       // The end moves with the start and keeps the length of the event.
       final length = switch ((_startsAt, _endsAt)) {
         (final start?, final end?) => end.difference(start),
-        _ => defaultEventLength,
+        _ => _openEnded ? openEndedLength : defaultEventLength,
       };
       _startsAt = picked;
       _endsAt = picked.add(length);
@@ -189,6 +202,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       _endError = null;
     });
   }
+
+  void _setOpenEnded(bool value) => setState(() {
+    _openEnded = value;
+    // The end before the switch is not remembered: turning it off starts
+    // again from the default length.
+    _endsAt = _startsAt?.add(value ? openEndedLength : defaultEventLength);
+    _endError = null;
+  });
 
   /// Checks the dates and shows their errors. Returns whether they are valid.
   bool _validateDates() {
@@ -235,8 +256,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
         null => await repository.create(
           title: _title.text,
           description: _description.text,
-          startsAt: _undated ? null : _startsAt,
-          endsAt: _undated ? null : _endsAt,
+          dates: _dates,
           place: _place,
         ),
         final event => await repository.update(event.id, edit),
@@ -342,9 +362,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
                         error: _startError,
                         onTap: _pickStart,
                       ),
+                      const SizedBox(height: 8),
+                      OpenEndedSwitch(
+                        value: _openEnded,
+                        onChanged: _setOpenEnded,
+                      ),
                       // The end exists only once there is a start to follow.
-                      if (_endsAt != null) ...[
-                        const SizedBox(height: 16),
+                      if (_endsAt != null && !_openEnded) ...[
+                        const SizedBox(height: 8),
                         DateTimeField(
                           label: 'Termina',
                           text: formatEventDateTime(_endsAt!, now),

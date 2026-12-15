@@ -13,13 +13,14 @@ class LocationWindow {
   /// `null` while the event has no date.
   static LocationWindow? of(Event event) => switch (event) {
     Event(:final startsAt?, :final endsAt?) => LocationWindow(
-      opensAt: startsAt.subtract(_margin),
-      closesAt: endsAt.add(_margin),
+      opensAt: startsAt.subtract(margin),
+      closesAt: endsAt.add(margin),
     ),
     _ => null,
   };
 
-  static const _margin = Duration(hours: 1);
+  /// Before the start and after the end.
+  static const margin = Duration(hours: 1);
 
   final DateTime opensAt;
   final DateTime closesAt;

@@ -2,8 +2,11 @@ import 'package:flutter/foundation.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 
 /// The dates of an event, both or neither: the database requires an end
-/// whenever there is a start.
-typedef EventDates = ({DateTime? startsAt, DateTime? endsAt});
+/// whenever there is a start. `openEnded` says that nobody chose that end.
+typedef EventDates = ({DateTime? startsAt, DateTime? endsAt, bool openEnded});
+
+/// The dates of an event that has none yet.
+const EventDates noDates = (startsAt: null, endsAt: null, openEnded: false);
 
 /// What the organizer changed in an event: only these columns are sent.
 ///
@@ -21,8 +24,7 @@ class EventEdit {
   /// An empty text clears the description.
   final String? description;
 
-  /// Start and end go together, so that a change never sends one without
-  /// the other.
+  /// They go together, so that a change never sends one without the others.
   final EventDates? dates;
 
   /// Name and coordinates go together, for the same reason.

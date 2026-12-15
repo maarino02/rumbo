@@ -105,6 +105,43 @@ void main() {
       expect(find.text('Fecha en votación'), findsOneWidget);
     });
 
+    testWidgets('can mix dates with and without an end time', (tester) async {
+      await openForm(tester, 'date');
+      await _addDate(tester);
+      await _addDate(tester, day: 5);
+
+      await _tap(tester, find.text('Sin hora de fin').last);
+      expect(find.text('Termina'), findsOneWidget);
+      // The end follows the start here too.
+      await _tap(tester, find.text('lun, 5 ene, 20:00'));
+      await _tap(tester, find.text('6'));
+      await _tap(tester, find.text('ACEPTAR'));
+      await _tap(tester, find.text('ACEPTAR'));
+      await _tap(tester, find.text('Crear votación'));
+
+      expect(polls.created.single.choices, [
+        DateChoice(
+          startsAt: DateTime(2099, 1, 4, 20),
+          endsAt: DateTime(2099, 1, 4, 22),
+        ),
+        DateChoice(
+          startsAt: DateTime(2099, 1, 6, 20),
+          endsAt: DateTime(2099, 1, 7, 4),
+          openEnded: true,
+        ),
+      ]);
+    });
+
+    testWidgets('an option can get its end time back', (tester) async {
+      await openForm(tester, 'date');
+      await _addDate(tester);
+      await _tap(tester, find.text('Sin hora de fin'));
+      expect(find.text('Termina'), findsNothing);
+      await _tap(tester, find.text('Sin hora de fin'));
+
+      expect(find.text('dom, 4 ene, 22:00'), findsOneWidget);
+    });
+
     testWidgets('needs two options', (tester) async {
       await openForm(tester, 'date');
 

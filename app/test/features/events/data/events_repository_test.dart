@@ -15,7 +15,7 @@ const _url = 'http://supabase.test';
 const _eventId = 'eeeeeeee-0000-0000-0000-000000000001';
 const _eventSelect =
     'id,organizer_id,title,description,starts_at,ends_at,'
-    'place_name,place_lat,place_lng,invite_code';
+    'open_ended,place_name,place_lat,place_lng,invite_code';
 const _eventRow = {
   'id': _eventId,
   'organizer_id': 'user-1',
@@ -23,6 +23,7 @@ const _eventRow = {
   'description': null,
   'starts_at': '2027-01-15T19:00:00+00:00',
   'ends_at': '2027-01-15T21:00:00+00:00',
+  'open_ended': false,
   'place_name': null,
   'place_lat': null,
   'place_lng': null,
@@ -179,8 +180,11 @@ void main() {
         title: '  Cena  ',
         description: '   ',
         // A local time: it must be sent in UTC.
-        startsAt: DateTime.utc(2027, 1, 15, 19).toLocal(),
-        endsAt: DateTime.utc(2027, 1, 15, 21).toLocal(),
+        dates: (
+          startsAt: DateTime.utc(2027, 1, 15, 19).toLocal(),
+          endsAt: DateTime.utc(2027, 1, 15, 21).toLocal(),
+          openEnded: false,
+        ),
         place: const Place(name: ' Sol ', latitude: 40, longitude: -3),
       );
 
@@ -193,6 +197,7 @@ void main() {
         'description': null,
         'starts_at': '2027-01-15T19:00:00.000Z',
         'ends_at': '2027-01-15T21:00:00.000Z',
+        'open_ended': false,
         'place_name': 'Sol',
         'place_lat': 40.0,
         'place_lng': -3.0,
@@ -241,7 +246,7 @@ void main() {
         _eventId,
         const EventEdit(
           description: '  ',
-          dates: (startsAt: null, endsAt: null),
+          dates: noDates,
           place: (value: null),
         ),
       );
@@ -250,6 +255,7 @@ void main() {
         'description': null,
         'starts_at': null,
         'ends_at': null,
+        'open_ended': false,
         'place_name': null,
         'place_lat': null,
         'place_lng': null,
@@ -265,6 +271,7 @@ void main() {
           dates: (
             startsAt: DateTime.utc(2027, 1, 15, 19),
             endsAt: DateTime.utc(2027, 1, 15, 21),
+            openEnded: true,
           ),
           place: (value: const Place(name: 'Sol', latitude: 40, longitude: -3)),
         ),
@@ -273,6 +280,7 @@ void main() {
       expect(jsonDecode(requests.single.body), {
         'starts_at': '2027-01-15T19:00:00.000Z',
         'ends_at': '2027-01-15T21:00:00.000Z',
+        'open_ended': true,
         'place_name': 'Sol',
         'place_lat': 40.0,
         'place_lng': -3.0,
@@ -288,6 +296,7 @@ void main() {
             'title': 'Cena',
             'starts_at': '2027-01-15T19:00:00+00:00',
             'ends_at': '2027-01-15T21:00:00+00:00',
+            'open_ended': false,
             'place_name': 'Casa de Ana',
             'organizer_name': 'Ana',
             'is_member': false,

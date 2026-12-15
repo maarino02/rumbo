@@ -7,6 +7,7 @@ class EventPreview {
     required this.isMember,
     this.startsAt,
     this.endsAt,
+    this.openEnded = false,
     this.placeName,
   });
 
@@ -17,6 +18,7 @@ class EventPreview {
     isMember: json['is_member'] as bool,
     startsAt: _date(json['starts_at']),
     endsAt: _date(json['ends_at']),
+    openEnded: json['open_ended'] as bool,
     placeName: json['place_name'] as String?,
   );
 
@@ -27,6 +29,9 @@ class EventPreview {
   final bool isMember;
   final DateTime? startsAt;
   final DateTime? endsAt;
+
+  /// Whether the event has no end time: then [endsAt] is not shown.
+  final bool openEnded;
   final String? placeName;
 
   static DateTime? _date(Object? value) =>

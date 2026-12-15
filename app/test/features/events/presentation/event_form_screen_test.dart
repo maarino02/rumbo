@@ -116,9 +116,9 @@ void main() {
     final created = events.created!;
     expect(created.title, 'Cena');
     expect(created.description, 'Trae postre');
-    expect(created.startsAt, _nextMonth(15, 20));
+    expect(created.dates.startsAt, _nextMonth(15, 20).toUtc());
     // The default length: two hours.
-    expect(created.endsAt, _nextMonth(15, 22));
+    expect(created.dates.endsAt, _nextMonth(15, 22).toUtc());
     expect(created.place, const Place(name: 'Casa de Ana'));
 
     expect(find.text('Quedada creada'), findsOneWidget);
@@ -151,6 +151,75 @@ void main() {
     expect(find.text(formatEventDateTime(_nextMonth(16, 22), now)), findsOne);
   });
 
+  group('without an end time', () {
+    const text = 'Sin hora de fin';
+    const limit = 'La ubicación se podrá compartir hasta 9 horas';
+
+    testWidgets('ends 8 hours after the start and does not show it', (
+      tester,
+    ) async {
+      await openForm(tester);
+      await tester.enterText(_title, 'Fiesta');
+      await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
+      expect(find.text('Termina'), findsOneWidget);
+      expect(find.textContaining(limit), findsNothing);
+
+      await _tap(tester, find.text(text));
+      expect(find.text('Termina'), findsNothing);
+      expect(find.textContaining(limit), findsOneWidget);
+      await _tap(tester, find.text('Crear quedada'));
+
+      final start = _nextMonth(15, 20).toUtc();
+      expect(events.created!.dates, (
+        startsAt: start,
+        endsAt: start.add(const Duration(hours: 8)),
+        openEnded: true,
+      ));
+      expect(find.textContaining('· desde las 20:00'), findsOneWidget);
+    });
+
+    testWidgets('can be chosen before the start', (tester) async {
+      await openForm(tester);
+      await tester.enterText(_title, 'Fiesta');
+      await _tap(tester, find.text(text));
+      await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
+      await _tap(tester, find.text('Crear quedada'));
+
+      final dates = events.created!.dates;
+      expect(dates.openEnded, isTrue);
+      expect(
+        dates.endsAt!.difference(dates.startsAt!),
+        const Duration(hours: 8),
+      );
+    });
+
+    testWidgets('turning it off brings back the usual length', (tester) async {
+      await openForm(tester);
+      await tester.enterText(_title, 'Fiesta');
+      await _pickNextMonth(tester, 'Elige cuándo empieza', 15);
+      await _tap(tester, find.text(text));
+      await _tap(tester, find.text(text));
+      await _tap(tester, find.text('Crear quedada'));
+
+      expect(events.created!.dates, (
+        startsAt: _nextMonth(15, 20).toUtc(),
+        endsAt: _nextMonth(15, 22).toUtc(),
+        openEnded: false,
+      ));
+    });
+
+    testWidgets('an event without a date has neither', (tester) async {
+      await openForm(tester);
+      await tester.enterText(_title, 'Fiesta');
+      await _tap(tester, find.text(text));
+      await _tap(tester, find.text('Fecha por decidir'));
+      expect(find.text(text), findsNothing);
+      await _tap(tester, find.text('Crear quedada'));
+
+      expect(events.created!.dates, noDates);
+    });
+  });
+
   testWidgets('creates an event without a date', (tester) async {
     await openForm(tester);
 
@@ -159,8 +228,7 @@ void main() {
     expect(find.text('Elige cuándo empieza'), findsNothing);
     await _tap(tester, find.text('Crear quedada'));
 
-    expect(events.created!.startsAt, isNull);
-    expect(events.created!.endsAt, isNull);
+    expect(events.created!.dates, noDates);
     expect(events.created!.place, isNull);
   });
 
@@ -281,6 +349,46 @@ void main() {
       expect(events.updated, isNotNull);
     });
 
+    testWidgets('an event without an end time can be given one', (
+      tester,
+    ) async {
+      final event = testEvent(openEnded: true);
+      events.events = [event];
+      await openEdit(tester);
+      expect(find.text('Termina'), findsNothing);
+
+      await _tap(tester, find.text('Sin hora de fin'));
+      await _tap(tester, find.text('Guardar cambios'));
+
+      expect(
+        events.updated!.edit,
+        EventEdit(
+          dates: (
+            startsAt: event.startsAt,
+            endsAt: event.startsAt!.add(const Duration(hours: 2)),
+            openEnded: false,
+          ),
+        ),
+      );
+    });
+
+    testWidgets('the form follows an event that loses its end time', (
+      tester,
+    ) async {
+      events.events = [testEvent()];
+      await openEdit(tester);
+      expect(find.text('Termina'), findsOneWidget);
+
+      events.events = [testEvent(openEnded: true)];
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+      expect(find.text('Termina'), findsNothing);
+
+      await tester.enterText(_title, 'Fiesta');
+      await _tap(tester, find.text('Guardar cambios'));
+      expect(events.updated!.edit, const EventEdit(title: 'Fiesta'));
+    });
+
     testWidgets('only the organizer gets the form', (tester) async {
       events.events = [testEvent(organizerId: 'user-2')];
       await openEdit(tester);
@@ -300,7 +408,10 @@ void main() {
 
         expect(find.text('Fecha en votación'), findsOneWidget);
         expect(find.text('Se decidirá al cerrar la votación.'), findsOneWidget);
-        expect(find.byType(SwitchListTile), findsNothing);
+        expect(
+          find.widgetWithText(SwitchListTile, 'Fecha por decidir'),
+          findsNothing,
+        );
         // The place is not being voted: it can still be chosen.
         expect(find.text('Elige un lugar'), findsOneWidget);
         await tester.enterText(_title, 'Cena de Navidad');
@@ -333,7 +444,10 @@ void main() {
 
         expect(find.text('Sitio en votación'), findsOneWidget);
         expect(find.text('Elige un lugar'), findsNothing);
-        expect(find.byType(SwitchListTile), findsOneWidget);
+        expect(
+          find.widgetWithText(SwitchListTile, 'Fecha por decidir'),
+          findsOneWidget,
+        );
         await tester.enterText(_title, 'Cena de Navidad');
         await _tap(tester, find.text('Guardar cambios'));
 
@@ -348,7 +462,10 @@ void main() {
         await openEdit(tester);
 
         expect(find.text('Fecha en votación'), findsNothing);
-        expect(find.byType(SwitchListTile), findsOneWidget);
+        expect(
+          find.widgetWithText(SwitchListTile, 'Fecha por decidir'),
+          findsOneWidget,
+        );
       });
 
       testWidgets('the form waits for the polls', (tester) async {
@@ -421,7 +538,11 @@ void main() {
           // The form shows the winner, and what was written stays.
           expect(find.text('Fecha en votación'), findsNothing);
           expect(
-            tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+            tester
+                .widget<SwitchListTile>(
+                  find.widgetWithText(SwitchListTile, 'Fecha por decidir'),
+                )
+                .value,
             isFalse,
           );
           expect(find.textContaining('15 ene 2099'), findsNWidgets(2));
@@ -532,10 +653,7 @@ void main() {
         await _tap(tester, find.text('Fecha por decidir'));
         await _tap(tester, find.text('Guardar cambios'));
 
-        expect(
-          events.updated!.edit,
-          const EventEdit(dates: (startsAt: null, endsAt: null)),
-        );
+        expect(events.updated!.edit, const EventEdit(dates: noDates));
       });
 
       testWidgets('removing the place sends it empty', (tester) async {
@@ -561,15 +679,16 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          tester
+              .widget<SwitchListTile>(
+                find.widgetWithText(SwitchListTile, 'Fecha por decidir'),
+              )
+              .value,
           isTrue,
         );
         await _tap(tester, find.text('Guardar cambios'));
 
-        expect(
-          events.updated!.edit,
-          const EventEdit(dates: (startsAt: null, endsAt: null)),
-        );
+        expect(events.updated!.edit, const EventEdit(dates: noDates));
       });
     });
   });

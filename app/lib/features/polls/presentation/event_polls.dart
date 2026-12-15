@@ -313,11 +313,8 @@ class _Votes extends StatelessWidget {
 
 /// The text of an option: its dates, or the name of its place.
 String _choiceText(PollChoice choice, DateTime now) => switch (choice) {
-  DateChoice(:final startsAt, :final endsAt) => formatEventDates(
-    startsAt,
-    endsAt,
-    now,
-  ),
+  DateChoice(:final startsAt, :final endsAt, :final openEnded) =>
+    formatEventDates(startsAt, endsAt, now, openEnded: openEnded),
   PlaceChoice(:final place) => place.name ?? 'Punto en el mapa',
 };
 

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
 
@@ -18,6 +19,7 @@ sealed class PollChoice {
         PollKind.date => DateChoice(
           startsAt: DateTime.parse(json['starts_at'] as String),
           endsAt: DateTime.parse(json['ends_at'] as String),
+          openEnded: json['open_ended'] as bool,
         ),
         PollKind.place => PlaceChoice(
           Place(
@@ -38,13 +40,19 @@ sealed class PollChoice {
 
 /// A proposed date: start and end, as an event has.
 final class DateChoice extends PollChoice {
-  DateChoice({required this.startsAt, required this.endsAt})
-    : assert(endsAt.isAfter(startsAt), 'A date option ends after it starts');
+  DateChoice({
+    required this.startsAt,
+    required this.endsAt,
+    this.openEnded = false,
+  }) : assert(endsAt.isAfter(startsAt), 'A date option ends after it starts');
 
   /// In UTC when read from the database; converted to local time only to
   /// show it.
   final DateTime startsAt;
   final DateTime endsAt;
+
+  /// Without an end time, as [Event.openEnded].
+  final bool openEnded;
 
   @override
   PollKind get kind => PollKind.date;
@@ -53,22 +61,25 @@ final class DateChoice extends PollChoice {
   Map<String, Object?> toJson() => {
     'starts_at': startsAt.toUtc().toIso8601String(),
     'ends_at': endsAt.toUtc().toIso8601String(),
+    'open_ended': openEnded,
   };
 
   @override
   bool operator ==(Object other) =>
       other is DateChoice &&
       other.startsAt.isAtSameMomentAs(startsAt) &&
-      other.endsAt.isAtSameMomentAs(endsAt);
+      other.endsAt.isAtSameMomentAs(endsAt) &&
+      other.openEnded == openEnded;
 
   @override
   int get hashCode => Object.hash(
     startsAt.millisecondsSinceEpoch,
     endsAt.millisecondsSinceEpoch,
+    openEnded,
   );
 
   @override
-  String toString() => 'DateChoice($startsAt - $endsAt)';
+  String toString() => 'DateChoice($startsAt - $endsAt, openEnded: $openEnded)';
 }
 
 /// A proposed place: a name, a point or both.

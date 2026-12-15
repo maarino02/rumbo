@@ -32,7 +32,7 @@ class PollsRepository {
   static const _pollColumns =
       'id, event_id, kind, closes_at, closed_at, winning_option_id, '
       'poll_options!poll_options_poll_id_kind_fkey(id, position, '
-      'starts_at, ends_at, '
+      'starts_at, ends_at, open_ended, '
       'place_name, place_lat, place_lng, poll_votes(id, user_id))';
 
   /// The polls of an event, oldest first.

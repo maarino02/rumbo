@@ -8,9 +8,9 @@ import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/core/presentation/widgets/date_time_field.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
+import 'package:rumbo/features/events/domain/event_length.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
-import 'package:rumbo/features/events/presentation/event_form_screen.dart'
-    show defaultEventLength;
+import 'package:rumbo/features/events/presentation/open_ended_switch.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/places/presentation/place_picker.dart';
 import 'package:rumbo/features/polls/data/polls_repository.dart';
@@ -21,9 +21,9 @@ import 'package:rumbo/features/polls/presentation/poll_failure_message.dart';
 import 'package:rumbo/features/polls/presentation/poll_providers.dart';
 import 'package:rumbo/features/polls/presentation/poll_validators.dart';
 
-/// A date option while it is being written, in local time. A record: two
-/// values with names, compared by value (two equal dates are `==`).
-typedef _DateDraft = ({DateTime startsAt, DateTime endsAt});
+/// A date option while it is being written, in local time. A record: values
+/// with names, compared by value (two equal dates are `==`).
+typedef _DateDraft = ({DateTime startsAt, DateTime endsAt, bool openEnded});
 
 /// Form to open a poll of [kind] in an event: its options and when it closes.
 class NewPollScreen extends ConsumerStatefulWidget {
@@ -91,6 +91,7 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
       () => _dates.add((
         startsAt: picked,
         endsAt: picked.add(defaultEventLength),
+        openEnded: false,
       )),
     );
   }
@@ -106,7 +107,11 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
     // The end moves with the start and keeps the length of the option.
     final length = draft.endsAt.difference(draft.startsAt);
     setState(
-      () => _dates[index] = (startsAt: picked, endsAt: picked.add(length)),
+      () => _dates[index] = (
+        startsAt: picked,
+        endsAt: picked.add(length),
+        openEnded: draft.openEnded,
+      ),
     );
   }
 
@@ -118,8 +123,23 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
       firstDate: draft.startsAt,
     );
     if (picked == null || !mounted) return;
-    setState(() => _dates[index] = (startsAt: draft.startsAt, endsAt: picked));
+    setState(
+      () => _dates[index] = (
+        startsAt: draft.startsAt,
+        endsAt: picked,
+        openEnded: false,
+      ),
+    );
   }
+
+  void _setOpenEnded(int index, bool value) => setState(() {
+    final startsAt = _dates[index].startsAt;
+    _dates[index] = (
+      startsAt: startsAt,
+      endsAt: startsAt.add(value ? openEndedLength : defaultEventLength),
+      openEnded: value,
+    );
+  });
 
   Future<void> _addPlace() async {
     final picked = await showPlacePicker(context);
@@ -167,7 +187,11 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
     final List<PollChoice> choices = _isDate
         ? [
             for (final draft in _dates)
-              DateChoice(startsAt: draft.startsAt, endsAt: draft.endsAt),
+              DateChoice(
+                startsAt: draft.startsAt,
+                endsAt: draft.endsAt,
+                openEnded: draft.openEnded,
+              ),
           ]
         : [for (final place in _places) PlaceChoice(place)];
     try {
@@ -245,6 +269,7 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
                         error: optionErrors[i],
                         onPickStart: () => _pickStart(i),
                         onPickEnd: () => _pickEnd(i),
+                        onOpenEnded: (value) => _setOpenEnded(i, value),
                         onRemove: () => _remove(i),
                       )
                     else
@@ -287,7 +312,8 @@ class _NewPollScreenState extends ConsumerState<NewPollScreen> {
   }
 }
 
-/// A date option: its start and end, and a button to remove it.
+/// A date option: its start, its end if it has one, and a button to remove
+/// it.
 class _DateOption extends StatelessWidget {
   const _DateOption({
     required this.number,
@@ -296,6 +322,7 @@ class _DateOption extends StatelessWidget {
     required this.error,
     required this.onPickStart,
     required this.onPickEnd,
+    required this.onOpenEnded,
     required this.onRemove,
   });
 
@@ -305,6 +332,7 @@ class _DateOption extends StatelessWidget {
   final String? error;
   final VoidCallback onPickStart;
   final VoidCallback onPickEnd;
+  final ValueChanged<bool> onOpenEnded;
   final VoidCallback onRemove;
 
   @override
@@ -340,13 +368,20 @@ class _DateOption extends StatelessWidget {
                     error: endIsWrong ? null : error,
                     onTap: onPickStart,
                   ),
-                  const SizedBox(height: 16),
-                  DateTimeField(
-                    label: 'Termina',
-                    text: formatEventDateTime(draft.endsAt, now),
-                    error: endIsWrong ? error : null,
-                    onTap: onPickEnd,
+                  const SizedBox(height: 8),
+                  OpenEndedSwitch(
+                    value: draft.openEnded,
+                    onChanged: onOpenEnded,
                   ),
+                  if (!draft.openEnded) ...[
+                    const SizedBox(height: 8),
+                    DateTimeField(
+                      label: 'Termina',
+                      text: formatEventDateTime(draft.endsAt, now),
+                      error: endIsWrong ? error : null,
+                      onTap: onPickEnd,
+                    ),
+                  ],
                 ],
               ),
             ),

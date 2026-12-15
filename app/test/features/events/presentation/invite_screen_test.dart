@@ -93,6 +93,15 @@ void main() {
       expect(find.text('Cena'), findsOneWidget);
     });
 
+    testWidgets('an event without an end time shows only its start', (
+      tester,
+    ) async {
+      events.invites['abc'] = testEvent(id: 'event-2', openEnded: true);
+      await open(tester, '/invite?code=abc');
+
+      expect(find.textContaining('· desde las '), findsOneWidget);
+    });
+
     testWidgets('a member only opens the event', (tester) async {
       events.events = [events.invites['abc']!];
       await open(tester, '/invite?code=abc');
