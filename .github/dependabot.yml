@@ -3,6 +3,7 @@
 #   own; Dependabot updates the SHA and the version comment next to it.
 # - Dart packages (pub): only the direct dependencies of app/pubspec.yaml. A version that
 #   needs a newer Flutter than the pinned one fails in CI and the pull request is closed.
+# - Deno (the Edge Function): the npm and JSR imports of its deno.json.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -37,4 +38,21 @@ updates:
     commit-message:
       prefix: chore
       # Adds the scope: "chore(deps): ..." or "chore(deps-dev): ...".
+      include: scope
+
+  # The Edge Function pins exact versions in its deno.json: without this, they would
+  # never be updated.
+  - package-ecosystem: deno
+    directory: /supabase/functions/update-location
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      deno-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: chore
       include: scope
