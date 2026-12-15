@@ -52,15 +52,16 @@ Real-time updates use Postgres Changes:
   changes.
 - **Deletes are handled by id.** Delete events are not filtered, so the app ignores any
   id it is not showing. When a position disappears, its marker is removed by `id`. The
-  app also removes every marker when the window closes and greys out positions that
-  have not been updated for a while, so the map is correct even if a delete is missed.
+  app also removes every marker when the window closes and fades positions that have not
+  been updated for two minutes, so the map is correct even if a delete is missed.
 - **Subscribe first, then load.** When a screen opens or the connection comes back, the
   app subscribes, waits for the subscription to be ready and then loads the current rows.
   Changes that arrive during the load are merged by `id`, keeping the most recent
   `updated_at`. This way no change is lost between the load and the subscription.
-- **Limited write rate.** Each attendee sends a position at most every few seconds, or
-  when they have moved a minimum distance, and asks for a new estimated arrival time far
-  less often. The exact values are set in phase 5.
+- **Limited write rate.** Each attendee sends a position at most every 20 seconds, and
+  only after moving at least 30 metres. Each one asks for a new estimated arrival time,
+  so both come from the same moment. Someone who stands still sends nothing, and their
+  position fades like any other that is out of date.
 
 ## Alternatives considered
 

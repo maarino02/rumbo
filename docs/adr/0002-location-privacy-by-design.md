@@ -36,7 +36,10 @@ Location sharing is limited by the database at every step:
   hour before the start until one hour after the end of the event. The policies check it
   with `location_window_open()`, which uses `now()` on the database server, so changing
   the phone's clock has no effect. An event with a date must have an end time (two hours
-  after the start by default); without one there would be no end to the window.
+  after the start by default); without one there would be no end to the window. When the
+  organizer does not choose one, the event stores an end 8 hours after the start and is
+  marked `open_ended`: the app does not show that end, but it tells the organizer how long
+  the location can be shared.
 - **Not going means not sharing.** A member whose answer is `not_going` cannot write a
   position.
 - **Last position only.** `live_locations` has a unique key on `(event_id, user_id)`.
@@ -45,6 +48,10 @@ Location sharing is limited by the database at every step:
 - **Automatic deletion.** When an attendee stops sharing, the app deletes their row. A
   `pg_cron` job runs every minute and deletes every position whose event window has
   ended.
+- **Only coordinates leave the backend.** To compute the distance and the arrival time,
+  the `update-location` Edge Function sends two points and the travel mode to
+  openrouteservice, run by HeiGIT. The request comes from the server, so HeiGIT receives
+  no user, name, event or phone address. The app says so before sharing starts.
 
 ## Alternatives considered
 
@@ -88,6 +95,10 @@ closes; the scheduled job removes them physically shortly after.
 - A position can remain stored for up to about a minute after the window closes, until
   the scheduled job runs.
 - The feature depends on `pg_cron` running on the hosted database.
+- A third party, HeiGIT, receives the coordinates of attendees, without knowing whose
+  they are. Coordinates can still say something on their own, for example when someone
+  shares from home. HeiGIT's terms of service also forbid sending personal data.
+- The window of an event without an end time is 10 hours long, longer than most meetups.
 - There is no route history, so features such as drawing the path followed are not
   possible.
 - An attendee who is late by more than an hour after the end of the event can no longer
@@ -101,5 +112,9 @@ closes; the scheduled job removes them physically shortly after.
   non-members, other users' rows and members who answered `not_going`.
 - A test checks that the deletion job is scheduled, and another runs the job's query on
   expired and active events.
+- The organizer can give an event an end time at any moment, which shortens the window.
+  Each attendee can stop sharing whenever they want.
+- Sharing works without the route service: positions are saved without a distance or an
+  arrival time, so the service can be replaced or removed without touching the rest.
 - The window is defined in one function, `location_window_open()`, so changing its size
   later is a single migration.

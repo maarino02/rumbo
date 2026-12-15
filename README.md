@@ -7,8 +7,8 @@ Meetups with friends and live arrival tracking, with privacy by design. One Flut
 codebase for Android, iOS and the web, backed by Supabase.
 
 > **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
-> profile), 3 (events and invitations) and 4 (polls) are complete; next is phase 5 (on my
-> way). See the [roadmap](#roadmap).
+> profile), 3 (events and invitations), 4 (polls) and 5 (on my way) are complete; next is
+> phase 6 (notifications). See the [roadmap](#roadmap).
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
@@ -40,7 +40,8 @@ only the last position is stored and it is deleted automatically when the event 
 ## Planned features
 
 - Accounts with email and password or a magic link, and a profile with name and photo
-- Events with title, description, date, a place on the map and an organizer
+- Events with title, description, date (with or without an end time), a place on the map
+  and an organizer
 - Invitations by link and attendance answers: going, not going, maybe
 - Date and place polls proposed by the organizer and closed automatically
 - "On my way" mode: live position, distance and estimated time of arrival on the map
@@ -75,7 +76,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 2 - Accounts:** Supabase setup, sign-in with password and magic link, profiles
 - [x] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
 - [x] **Phase 4 - Polls:** date and place polls with automatic closing
-- [ ] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
+- [x] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
 - [ ] **Phase 6 - Notifications:** push on Android and web, local notifications on iOS
 - [ ] **Phase 7 - Live Activity:** iOS Live Activity and persistent Android notification
 - [ ] **Phase 8 - Chat:** real-time messages per event
@@ -130,6 +131,15 @@ to the event. To serve it locally with routes:
    ```
 
 Without a key, the function still saves positions, without distance or arrival time.
+
+The hosted project needs the function and the key too. Migrations and functions are
+deployed by hand, before merging an app version that uses them:
+
+```sh
+supabase db push --remote
+supabase secrets set --env-file supabase/functions/.env
+supabase functions deploy update-location
+```
 
 ### Run the app
 
@@ -239,6 +249,10 @@ The app uses free public services and follows their usage policies:
   by HeiGIT, on its free Standard plan: 2,000 route requests a day and 40 a minute. As
   HeiGIT recommends, only the server calls it: the app sends its position to an Edge
   Function, which holds the API key as a Supabase secret, so the key is never in the app.
+  HeiGIT receives only coordinates and the travel mode, never who they belong to (see
+  [ADR-0002](docs/adr/0002-location-privacy-by-design.md)). © openrouteservice by HeiGIT |
+  Data from OpenStreetMap; its results are licensed under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## License
 
