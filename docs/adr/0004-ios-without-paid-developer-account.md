@@ -116,9 +116,11 @@ to share the position.
 - The Live Activity shows the time of its last update and the arrival time as a target
   time ("arrives at 21:04") as well as a countdown, so a delayed update is still useful.
   The map inside the app remains the source of truth.
-- The location window (at most the event length plus two hours) is shorter than the
-  maximum duration of a Live Activity for normal meetups, and the Live Activity is ended
-  explicitly when the window closes.
+- The location window (the event length plus two hours) is shorter than the maximum
+  duration of a Live Activity for normal meetups, and the Live Activity is ended
+  explicitly when the window closes. The window of an event without an end time lasts 10
+  hours, so there the system may end the Live Activity first: the app must not count on
+  it being there until the window closes.
 - Invitation codes are random and checked by `join_event()`, so a link opened by another
   app reveals nothing beyond the code itself, and magic links are single-use and expire.
 - `docs/ios-install.md` explains how to enable Developer Mode, trust the developer

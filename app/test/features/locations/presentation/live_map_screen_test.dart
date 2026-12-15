@@ -26,7 +26,9 @@ void main() {
   late FakeEventsRepository events;
   late FakeLocationsRepository locations;
 
-  final now = DateTime(2027, 1, 15, 20);
+  // The event goes from 20:00 to 22:00, so its window closes at 23:00.
+  final start = DateTime(2027, 1, 15, 20);
+  late DateTime now;
 
   LiveLocation luis({double latitude = 40.4168, int minutes = 10}) =>
       testLocation(
@@ -36,6 +38,7 @@ void main() {
       );
 
   setUp(() {
+    now = start;
     auth = FakeAuthRepository(user: testUser);
     events = FakeEventsRepository([testEvent(startsAt: now, place: _place)]);
     events.members['event-1'] = [
@@ -112,8 +115,12 @@ void main() {
       tester.getTopLeft(find.text('Marta')).dy,
       lessThan(tester.getTopLeft(find.text('Luis')).dy),
     );
-    expect(find.textContaining('openrouteservice.org'), findsOneWidget);
-    expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+    // The words that the terms of each service ask for.
+    expect(
+      find.text('© openrouteservice by HeiGIT | Data from OpenStreetMap'),
+      findsOneWidget,
+    );
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
   });
 
   testWidgets('never draws a route', (tester) async {
@@ -181,6 +188,103 @@ void main() {
     locations.emit(LocationShared(luis()));
     await tester.pumpAndSettle();
     expect(find.byType(FlutterMap), findsOneWidget);
+  });
+
+  group('when the window closes', () {
+    const closed = 'Ya no se comparte la ubicación en esta quedada.';
+
+    testWidgets('nobody is shown, even if no deletion arrives', (tester) async {
+      locations.locations['event-1'] = [luis()];
+      now = DateTime(2027, 1, 15, 22, 59, 45);
+      await open(tester);
+      expect(people(tester), hasLength(1));
+      expect(find.text(closed), findsNothing);
+
+      now = DateTime(2027, 1, 15, 23);
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(find.text(closed), findsOneWidget);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('Luis'), findsNothing);
+    });
+
+    testWidgets('a longer event shows them again', (tester) async {
+      locations.locations['event-1'] = [luis()];
+      now = DateTime(2027, 1, 15, 23);
+      await open(tester);
+      expect(find.text(closed), findsOneWidget);
+
+      events.events = [
+        testEvent(startsAt: start, place: _place, openEnded: true),
+      ];
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+      expect(find.text(closed), findsNothing);
+      expect(find.text('Luis'), findsOneWidget);
+    });
+
+    testWidgets('before it opens there is nobody, but it is not over', (
+      tester,
+    ) async {
+      // The event was moved to later, and the deletion has not arrived.
+      locations.locations['event-1'] = [luis()];
+      now = DateTime(2027, 1, 15, 18, 59);
+      await open(tester);
+
+      expect(find.text(closed), findsNothing);
+      expect(find.text('Luis'), findsNothing);
+      expect(
+        find.text('Nadie está compartiendo su ubicación.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('nor without a date', (tester) async {
+      events.events = [testEvent(undated: true, place: _place)];
+      locations.locations['event-1'] = [luis()];
+      await open(tester);
+
+      expect(find.text(closed), findsNothing);
+      expect(people(tester), isEmpty);
+    });
+  });
+
+  group('a position that is out of date', () {
+    double opacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.bySemanticsLabel('Luis en el mapa'),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
+
+    testWidgets('fades as time passes, until a new one comes', (tester) async {
+      locations.locations['event-1'] = [luis()];
+      now = start.add(const Duration(minutes: 2));
+      await open(tester);
+      expect(opacity(tester), 1);
+
+      now = start.add(const Duration(minutes: 2, seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+      expect(opacity(tester), 0.5);
+      expect(find.textContaining('hace 2 min'), findsOneWidget);
+
+      locations.emit(LocationShared(testLocation(updatedAt: now)));
+      await tester.pumpAndSettle();
+      expect(opacity(tester), 1);
+    });
+
+    testWidgets('does not fade for someone who has arrived', (tester) async {
+      locations.locations['event-1'] = [
+        testLocation(updatedAt: start, arrivedAt: start),
+      ];
+      now = start.add(const Duration(hours: 1));
+      await open(tester);
+
+      expect(opacity(tester), 1);
+    });
   });
 
   testWidgets('can load again after an error', (tester) async {
