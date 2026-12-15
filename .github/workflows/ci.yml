@@ -92,6 +92,22 @@ jobs:
       # Fake services only: no database, no network and no route service key.
       - run: deno test --frozen
 
+  simulator:
+    name: Simulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # Same Python version as the development machine; update both together.
+          python-version: "3.13"
+      # Standard library only: nothing to install. The tests use no network.
+      - run: python -m unittest
+
   # The build jobs run in parallel with the checks: the slow macOS job does not delay the
   # feedback from analysis and tests, and Actions minutes are free for public repositories.
   build-android:
