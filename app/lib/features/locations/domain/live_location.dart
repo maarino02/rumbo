@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:rumbo/features/locations/domain/metres_between.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 
@@ -89,19 +90,12 @@ class LiveLocation {
   /// as `mark_arrived()` in the database, which is the one that decides.
   static const canMarkArrivalWithinM = 500;
 
-  // On a sphere, like private.distance_m() in the database, with a slightly
-  // larger radius: the app never offers what the database would reject.
-  static const _distance = Distance(
-    roundResult: false,
-    calculator: Haversine(),
-  );
-
   /// Metres to [place] in a straight line, or `null` if it has no coordinates.
   ///
   /// Not [distanceM]: the route may be missing, and it can be long for
   /// someone who is around the corner.
   double? metresTo(Place? place) => switch (place) {
-    Place(latitude: final lat?, longitude: final lng?) => _distance(
+    Place(latitude: final lat?, longitude: final lng?) => metresBetween(
       LatLng(latitude, longitude),
       LatLng(lat, lng),
     ),
