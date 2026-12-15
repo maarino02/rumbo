@@ -89,7 +89,7 @@ void main() {
 
     expect(find.text('Cena'), findsOneWidget);
     // 2099-01-15 is a Thursday; the time depends on the time zone.
-    expect(find.textContaining('jue, 15 ene 2099'), findsOneWidget);
+    expect(find.textContaining('jue, 15 ene 2099 ·'), findsOneWidget);
     expect(find.text('Casa de Ana'), findsOneWidget);
     expect(find.text('Trae postre'), findsOneWidget);
     expect(find.text('Organiza Ana'), findsOneWidget);

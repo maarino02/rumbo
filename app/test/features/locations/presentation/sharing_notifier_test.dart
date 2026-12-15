@@ -186,7 +186,7 @@ void main() {
         device.failure = failure;
         await notifier().start('event-1', TravelMode.walking);
 
-        expect(state(), SharingOff(reason));
+        expect(state(), SharingOff.because(reason, eventId: 'event-1'));
         expect(device.isOn, isFalse);
       }
     });
@@ -323,7 +323,13 @@ void main() {
       await moveTo(tester, 50);
       await tester.pump(const Duration(seconds: 20));
 
-      expect(state(), const SharingOff(SharingStopReason.notAllowed));
+      expect(
+        state(),
+        const SharingOff.because(
+          SharingStopReason.notAllowed,
+          eventId: 'event-1',
+        ),
+      );
       expect(device.isOn, isFalse);
     });
 
@@ -339,7 +345,13 @@ void main() {
       await tester.pump();
       repository.emit(const LocationRemoved('location-1'));
       await tester.pump();
-      expect(state(), const SharingOff(SharingStopReason.notAllowed));
+      expect(
+        state(),
+        const SharingOff.because(
+          SharingStopReason.notAllowed,
+          eventId: 'event-1',
+        ),
+      );
       expect(device.isOn, isFalse);
     });
 
@@ -381,7 +393,13 @@ void main() {
       device.fail(DeviceLocationFailure.disabled);
       await tester.pump();
 
-      expect(state(), const SharingOff(SharingStopReason.locationDisabled));
+      expect(
+        state(),
+        const SharingOff.because(
+          SharingStopReason.locationDisabled,
+          eventId: 'event-1',
+        ),
+      );
       expect(device.isOn, isFalse);
       expect(repository.sent, [share(0), 'stop event-1']);
     });

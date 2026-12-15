@@ -7,22 +7,30 @@ sealed class SharingState {
   const SharingState();
 }
 
-/// Not sharing. [reason] says why it stopped when the user did not ask for
-/// it, or why it could not start.
+/// Not sharing.
 final class SharingOff extends SharingState {
-  const SharingOff([this.reason]);
+  const SharingOff() : reason = null, eventId = null;
+
+  /// The user did not ask to stop, or it could not start.
+  const SharingOff.because(
+    SharingStopReason this.reason, {
+    required String this.eventId,
+  });
 
   final SharingStopReason? reason;
 
+  /// The event the [reason] is about.
+  final String? eventId;
+
   @override
   bool operator ==(Object other) =>
-      other is SharingOff && other.reason == reason;
+      other is SharingOff && other.reason == reason && other.eventId == eventId;
 
   @override
-  int get hashCode => reason.hashCode;
+  int get hashCode => Object.hash(reason, eventId);
 
   @override
-  String toString() => 'SharingOff($reason)';
+  String toString() => 'SharingOff($reason, $eventId)';
 }
 
 /// Sharing in an event: one at a time.

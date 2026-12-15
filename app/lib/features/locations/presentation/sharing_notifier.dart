@@ -75,10 +75,10 @@ class SharingNotifier extends Notifier<SharingState> {
       if (!_isCurrent(session)) return;
       await ref.read(deviceLocationProvider).ensureAvailable();
     } on DeviceLocationFailure catch (failure) {
-      if (_isCurrent(session)) _end(SharingOff(_reason(failure)));
+      if (_isCurrent(session)) _end(_reason(failure));
       return;
     } on LocationFailure {
-      if (_isCurrent(session)) _end(const SharingOff());
+      if (_isCurrent(session)) _end();
       rethrow;
     }
     if (!_isCurrent(session)) return;
@@ -95,7 +95,7 @@ class SharingNotifier extends Notifier<SharingState> {
       // when to stop also then.
       ..signedInUser = ref.container.listen(currentUserProvider, (_, user) {
         // Without `stopToSignOut`: the session expired, for example.
-        if (user == null && _isCurrent(session)) _end(const SharingOff());
+        if (user == null && _isCurrent(session)) _end();
       })
       ..ownRow = _listenToOwnRow(session)
       ..hidden = switch (WidgetsBinding.instance.lifecycleState) {
@@ -122,7 +122,7 @@ class SharingNotifier extends Notifier<SharingState> {
   Future<void> _stop(String eventId) async {
     final session = _session;
     if (session != null && session.eventId == eventId) {
-      _end(const SharingOff());
+      _end();
       // A request in progress would save the position again after deleting it.
       await session.sending;
     }
@@ -157,7 +157,7 @@ class SharingNotifier extends Notifier<SharingState> {
       // position clears it.
       await session?.sending;
       await ref.read(locationsRepositoryProvider).markArrived(eventId);
-      if (session != null && _isCurrent(session)) _end(const SharingOff());
+      if (session != null && _isCurrent(session)) _end();
     } finally {
       if (session != null) {
         session.arriving = false;
@@ -169,12 +169,14 @@ class SharingNotifier extends Notifier<SharingState> {
   bool _isCurrent(_Session session) =>
       ref.mounted && identical(_session, session);
 
-  void _end(SharingOff off) {
+  void _end([SharingStopReason? reason]) {
     final session = _session;
     if (session == null) return;
     _session = null;
     session.close();
-    state = off;
+    state = reason == null
+        ? const SharingOff()
+        : SharingOff.because(reason, eventId: session.eventId);
   }
 
   void _showPhase(_Session session) {
@@ -225,7 +227,7 @@ class SharingNotifier extends Notifier<SharingState> {
   /// off does not want to be on the map, so the last position is deleted.
   Future<void> _stopFor(_Session session, SharingStopReason reason) async {
     if (!_isCurrent(session)) return;
-    _end(SharingOff(reason));
+    _end(reason);
     try {
       await stop(session.eventId);
     } on LocationFailure {
@@ -258,7 +260,7 @@ class SharingNotifier extends Notifier<SharingState> {
       } else if (row != null) {
         shared = shared || row != old;
       } else if (shared && next.hasValue && _isCurrent(session)) {
-        _end(const SharingOff(SharingStopReason.notAllowed));
+        _end(SharingStopReason.notAllowed);
       }
     }, fireImmediately: true);
   }
@@ -303,7 +305,7 @@ class SharingNotifier extends Notifier<SharingState> {
     session.sending = null;
     if (!_isCurrent(session)) return;
     if (failure == LocationFailure.cannotShare) {
-      _end(const SharingOff(SharingStopReason.notAllowed));
+      _end(SharingStopReason.notAllowed);
       return;
     }
     // After any other failure the position is still pending, and goes out

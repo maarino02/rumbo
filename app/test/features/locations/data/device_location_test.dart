@@ -6,6 +6,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
+import 'package:rumbo/features/locations/domain/sharing_state.dart';
 
 class _MockGeolocator extends Mock implements GeolocatorPlatform {}
 
@@ -98,6 +99,18 @@ void main() {
 
       expect(device.ensureAvailable(), throwsA(DeviceLocationFailure.disabled));
     });
+  });
+
+  test('openSettings opens the ones that fix the problem', () async {
+    when(geolocator.openLocationSettings).thenAnswer((_) async => true);
+    when(geolocator.openAppSettings).thenAnswer((_) async => true);
+
+    await device.openSettings(SharingStopReason.locationDisabled);
+    verify(geolocator.openLocationSettings).called(1);
+    verifyNever(geolocator.openAppSettings);
+
+    await device.openSettings(SharingStopReason.permissionDeniedForever);
+    verify(geolocator.openAppSettings).called(1);
   });
 
   group('positions', () {

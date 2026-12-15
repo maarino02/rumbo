@@ -6,8 +6,6 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
-import 'package:rumbo/features/locations/data/device_location.dart';
-import 'package:rumbo/features/locations/data/locations_repository.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
@@ -18,7 +16,6 @@ import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
-import '../../../helpers/fake_device_location.dart';
 import '../../../helpers/fake_locations_repository.dart';
 import '../../../helpers/fake_profile_repository.dart';
 
@@ -46,13 +43,13 @@ void main() {
 
   Future<void> openProfile(
     WidgetTester tester, {
-    List<Override> overrides = const [],
+    FakeLocationsRepository? locations,
   }) => pumpAppAt(
     tester,
     auth,
     profiles: profiles,
     location: '/profile',
-    overrides: overrides,
+    locations: locations,
   );
 
   testWidgets('shows the name and the email', (tester) async {
@@ -124,15 +121,8 @@ void main() {
   testWidgets('signing out first deletes the position being shared', (
     tester,
   ) async {
-    final device = FakeDeviceLocation();
     final locations = FakeLocationsRepository()..stopPending = Completer();
-    await openProfile(
-      tester,
-      overrides: [
-        deviceLocationProvider.overrideWithValue(device),
-        locationsRepositoryProvider.overrideWithValue(locations),
-      ],
-    );
+    await openProfile(tester, locations: locations);
     final container = ProviderScope.containerOf(
       tester.element(find.byType(ProfileScreen)),
     );

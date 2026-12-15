@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
+import 'package:rumbo/features/locations/domain/sharing_state.dart';
 
 final deviceLocationProvider = Provider<DeviceLocation>(
   (ref) => DeviceLocation(GeolocatorPlatform.instance),
@@ -68,6 +69,16 @@ class DeviceLocation {
   static bool _isGranted(LocationPermission permission) =>
       permission == LocationPermission.whileInUse ||
       permission == LocationPermission.always;
+
+  /// Whether [openSettings] works: a browser does not let a page open its
+  /// settings.
+  bool get canOpenSettings => !kIsWeb;
+
+  /// Opens the settings where the user can fix what stopped the sharing.
+  Future<void> openSettings(SharingStopReason reason) =>
+      reason == SharingStopReason.locationDisabled
+      ? _geolocator.openLocationSettings()
+      : _geolocator.openAppSettings();
 
   /// The positions of the device, as it moves: the first one as soon as it
   /// is known. The GPS is on while somebody listens.

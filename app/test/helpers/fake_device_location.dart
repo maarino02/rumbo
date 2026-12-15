@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
+import 'package:rumbo/features/locations/domain/sharing_state.dart';
 
 /// A GPS the test moves with [moveTo].
 class FakeDeviceLocation extends Fake implements DeviceLocation {
@@ -14,6 +15,16 @@ class FakeDeviceLocation extends Fake implements DeviceLocation {
   Completer<void>? pending;
 
   StreamController<DevicePosition>? _positions;
+
+  @override
+  bool canOpenSettings = true;
+
+  /// What [openSettings] was called for, in order.
+  final settingsOpened = <SharingStopReason>[];
+
+  @override
+  Future<void> openSettings(SharingStopReason reason) async =>
+      settingsOpened.add(reason);
 
   /// Whether somebody is reading the position.
   bool get isOn => _positions != null;
