@@ -22,6 +22,8 @@ erDiagram
     EVENTS ||--o{ MESSAGES : "has"
     PROFILES ||--o{ MESSAGES : "writes"
     PROFILES ||--o{ PUSH_DEVICES : "registers"
+    EVENT_MEMBERS ||--o{ NOTIFICATIONS : "receives"
+    POLLS ||--o{ NOTIFICATIONS : "announces"
 
     PROFILES {
         uuid id PK "= auth.users.id"
@@ -101,6 +103,17 @@ erDiagram
         text body
         timestamptz created_at
     }
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK "recipient"
+        uuid event_id FK
+        text kind "poll_opened | poll_closed | member_joined"
+        uuid poll_id FK "nullable, only for polls"
+        uuid actor_id FK "nullable, who joined"
+        timestamptz created_at
+        timestamptz sent_at "NULL while pending"
+        timestamptz seen_at "nullable"
+    }
     PUSH_DEVICES {
         uuid id PK
         text installation_id UK "Firebase Installation ID"
@@ -122,6 +135,7 @@ erDiagram
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
+| `notifications` | What a member has to be told: the outbox of [ADR-0005](adr/0005-push-notifications.md). | One row per recipient, written by triggers in the same transaction as the change. Only ids: the text is written when it is sent. |
 | `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); iOS uses local notifications ([ADR-0005](adr/0005-push-notifications.md)). A device belongs to the last account that signed in on it. |
 
 ## Integrity constraints
@@ -153,12 +167,14 @@ erDiagram
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0`, `distance_m >= 0`, `eta_s >= 0` | Valid positions and routes. |
 | `live_locations` | `CHECK (travel_mode IN ('walking', 'cycling', 'driving'))` | The modes the route service computes. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
+| `notifications` | `FOREIGN KEY (event_id, user_id)` and `(event_id, actor_id) REFERENCES event_members (event_id, user_id) ON DELETE CASCADE` | Both the recipient and who joined are members. When one leaves, the notification goes too. |
+| `notifications` | `CHECK` on `kind`: a poll for `poll_opened` and `poll_closed`, an actor for `member_joined` | Each kind has what it needs and nothing else. |
 | `push_devices` | `UNIQUE (installation_id)` | A device belongs to one account at a time. |
 | `push_devices` | `CHECK (char_length(installation_id) BETWEEN 1 AND 200)` | Bounded, but with no fixed format: Firebase can change it. |
 | `push_devices` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
 
 All foreign keys to `events` use `ON DELETE CASCADE`: deleting an event removes its
-members, polls, votes, positions and messages. Foreign keys to `profiles` cascade from
+members, polls, votes, positions, messages and notifications. Foreign keys to `profiles` cascade from
 `auth.users`, so deleting an account removes its data.
 
 ## Initial indexes
@@ -175,6 +191,9 @@ for the queries the app and the policies run most often:
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
 | `poll_votes (event_id)` | The cascade when an event is deleted. |
 | `messages (event_id, id)` | Loading the latest messages of an event. |
+| `notifications (user_id, event_id)` | The notifications of a user, and the cascade when a member leaves. |
+| `notifications (event_id, actor_id)` and `(poll_id)`, where not null | The cascades when who joined leaves, or a poll is deleted. |
+| `notifications (created_at) WHERE sent_at IS NULL` | The job that sends what is pending. |
 | `push_devices (user_id)` | Sending a notification to a user, and the cascade when an account is deleted. |
 
 ## Row-Level Security
@@ -230,6 +249,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
 | `messages` | Members | Myself, as a member | — | Myself |
+| `notifications` | Myself | — (triggers) | Myself, `seen_at` column only | — |
 | `push_devices` | Myself | — (`register_device()`) | — (`register_device()`) | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
@@ -322,6 +342,9 @@ voted in which event.
 | `private.distance_m(lat_a, lng_a, lat_b, lng_b)` | Function | Straight-line distance in metres (haversine). Used by `mark_arrived()`. |
 | `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
 | `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
+| `notify_poll_opened()` | Trigger on `polls` insert | Tells every member of the event, whatever they answered, except who opened the poll. |
+| `notify_poll_closed()` | Trigger on `polls` update, when `closed_at` is set | Tells every member the result, except who closed the poll by hand. Without votes, only the organizer. |
+| `notify_member_joined()` | Trigger on `event_members` insert of an attendee | Tells the organizer. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
 `event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`
