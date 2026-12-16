@@ -511,6 +511,14 @@
     }
   },
   "functions": {
+    "send-notifications": {
+      "enabled": true,
+      // Called by a scheduled job of the database, not by users: the function checks its own
+      // secret.
+      "verify_jwt": false,
+      "import_map": "./functions/send-notifications/deno.json",
+      "entrypoint": "./functions/send-notifications/index.ts"
+    },
     "update-location": {
       "enabled": true,
       "verify_jwt": false,
