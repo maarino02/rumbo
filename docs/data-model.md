@@ -21,7 +21,7 @@ erDiagram
     PROFILES ||--o{ LIVE_LOCATIONS : "shares"
     EVENTS ||--o{ MESSAGES : "has"
     PROFILES ||--o{ MESSAGES : "writes"
-    PROFILES ||--o{ PUSH_TOKENS : "registers"
+    PROFILES ||--o{ PUSH_DEVICES : "registers"
 
     PROFILES {
         uuid id PK "= auth.users.id"
@@ -101,8 +101,9 @@ erDiagram
         text body
         timestamptz created_at
     }
-    PUSH_TOKENS {
-        text token PK
+    PUSH_DEVICES {
+        uuid id PK
+        text installation_id UK "Firebase Installation ID"
         uuid user_id FK
         text platform "android | web"
         timestamptz updated_at
@@ -121,7 +122,7 @@ erDiagram
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
-| `push_tokens` | Devices that receive push notifications. | Android and web only (FCM). iOS uses local notifications. |
+| `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); iOS uses local notifications ([ADR-0005](adr/0005-push-notifications.md)). A device belongs to the last account that signed in on it. |
 
 ## Integrity constraints
 
@@ -152,7 +153,9 @@ erDiagram
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0`, `distance_m >= 0`, `eta_s >= 0` | Valid positions and routes. |
 | `live_locations` | `CHECK (travel_mode IN ('walking', 'cycling', 'driving'))` | The modes the route service computes. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
-| `push_tokens` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
+| `push_devices` | `UNIQUE (installation_id)` | A device belongs to one account at a time. |
+| `push_devices` | `CHECK (char_length(installation_id) BETWEEN 1 AND 200)` | Bounded, but with no fixed format: Firebase can change it. |
+| `push_devices` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
 
 All foreign keys to `events` use `ON DELETE CASCADE`: deleting an event removes its
 members, polls, votes, positions and messages. Foreign keys to `profiles` cascade from
@@ -172,7 +175,7 @@ for the queries the app and the policies run most often:
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
 | `poll_votes (event_id)` | The cascade when an event is deleted. |
 | `messages (event_id, id)` | Loading the latest messages of an event. |
-| `push_tokens (user_id)` | Sending a notification to a user. |
+| `push_devices (user_id)` | Sending a notification to a user, and the cascade when an account is deleted. |
 
 ## Row-Level Security
 
@@ -227,7 +230,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
 | `messages` | Members | Myself, as a member | — | Myself |
-| `push_tokens` | Myself | Myself | Myself | Myself |
+| `push_devices` | Myself | — (`register_device()`) | — (`register_device()`) | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
 - Policies call `(select auth.uid())` instead of `auth.uid()` so that PostgreSQL
@@ -265,6 +268,8 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
   `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
   of `AND`/`OR`, and a failing cast would break every read of the bucket.
+- Devices are only written by `register_device()`: a phone may still be registered by the
+  previous account, and no policy could let the next one change that row.
 - The invitation functions can only be called by signed-in users, and never reveal
   whether an event exists: guessing one of the 2^96 codes is not a practical attack.
 
@@ -317,10 +322,11 @@ voted in which event.
 | `private.distance_m(lat_a, lng_a, lat_b, lng_b)` | Function | Straight-line distance in metres (haversine). Used by `mark_arrived()`. |
 | `private.delete_expired_locations()` | Function run by the job | Deletes every position whose location window is closed and returns how many. |
 | `delete_location_of_former_sharer()` | Triggers on `event_members` delete and on `rsvp` changing to `not_going` | Deletes that member's position at once. `security definer`, so it also works when the organizer removes an attendee. |
+| `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
-`event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now` and
-`mark_arrived` stay in `public` on purpose: they are the API for invitations, polls and
-arrivals, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
+`event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`
+and `register_device` stay in `public` on purpose: they are the API for invitations, polls,
+arrivals and devices, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
 SECURITY DEFINER Function"), and that warning is expected: each one checks the caller
 itself. `create_poll` runs as the caller, so it is not flagged.
 
