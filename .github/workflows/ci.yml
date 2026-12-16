@@ -76,7 +76,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: supabase/functions/update-location
+        working-directory: supabase/functions
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
@@ -84,13 +84,14 @@ jobs:
           # Same Deno version as the development machine; update both together.
           deno-version: 2.9.9
           cache: true
-      - run: deno fmt --check
-      - run: deno lint
+      # Each function has its own deno.json and deno.lock, so each one is checked from its
+      # folder. A single job for all of them: its name is a required check.
+      - run: for dir in */; do (cd "$dir" && deno fmt --check && deno lint) || exit 1; done
       # --frozen: fail if deno.lock does not match deno.json, instead of resolving new
       # versions on the fly.
-      - run: deno check --frozen *.ts
-      # Fake services only: no database, no network and no route service key.
-      - run: deno test --frozen
+      - run: for dir in */; do (cd "$dir" && deno check --frozen *.ts) || exit 1; done
+      # Fake services only: no database, no network and no keys.
+      - run: for dir in */; do (cd "$dir" && deno test --frozen) || exit 1; done
 
   simulator:
     name: Simulator

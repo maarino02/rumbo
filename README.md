@@ -95,7 +95,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - For the backend: [Docker Desktop](https://www.docker.com/products/docker-desktop/) and
   the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started),
   which run the whole Supabase stack locally.
-- For the Edge Function checks: [Deno](https://deno.com/) 2.9 (`winget install DenoLand.Deno`
+- For the Edge Functions checks: [Deno](https://deno.com/) 2.9 (`winget install DenoLand.Deno`
   on Windows). Serving the function locally does not need it: the Supabase CLI runs it in
   a container.
 - iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI; a guide to
@@ -142,6 +142,37 @@ supabase db push --remote
 supabase secrets set --env-file supabase/functions/.env
 supabase functions deploy update-location
 ```
+
+### Run the notifications service
+
+The `send-notifications` Edge Function sends what is waiting in the `notifications` table
+through Firebase Cloud Messaging. To run it locally:
+
+1. Create a Firebase project on the free Spark plan, which needs no card, without Google
+   Analytics.
+2. In the Google Cloud console, create a service account in that project with only the role
+   "Firebase Cloud Messaging API Admin", and download a JSON key. Keep it out of the
+   repository.
+3. Fill in `FCM_SERVICE_ACCOUNT` (the JSON key in one line, between single quotes) and
+   `NOTIFICATIONS_JOB_SECRET` (any long random text) in `supabase/functions/.env`.
+4. Serve both functions with `supabase functions serve`, and call this one:
+
+   ```sh
+   curl -X POST http://127.0.0.1:54321/functions/v1/send-notifications -H "x-job-secret: <your secret>"
+   ```
+
+A job of the database calls it every minute if something is waiting. It needs the address
+and the secret in Vault, created once in the SQL editor of each environment:
+
+```sql
+select vault.create_secret('http://kong:8000/functions/v1/send-notifications', 'send_notifications_url');
+select vault.create_secret('<your secret>', 'notifications_job_secret');
+```
+
+That address is the local one. The hosted project uses
+`https://<project ref>.supabase.co/functions/v1/send-notifications` and a different secret,
+and its function also needs `WEB_URL` (see `supabase/functions/.env.example`). Without
+these two values, notifications are saved but never sent.
 
 ### Run the app
 
@@ -196,7 +227,7 @@ supabase db lint        # from the repository root
 supabase test db        # pgTAP tests of the Row-Level Security policies
 ```
 
-And for the Edge Function, from `supabase/functions/update-location`:
+And for each Edge Function, from its folder in `supabase/functions`:
 
 ```sh
 deno fmt --check
@@ -222,8 +253,8 @@ GitHub Actions runs on every pull request and on `main`:
 - **Build web** (Ubuntu) and **Build iOS** without code signing (macOS)
 - **Database tests**: applies the migrations to a local PostgreSQL, lints the schema and
   runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
-- **Edge Function**: formats, lints, type-checks and tests the `update-location` function
-  with Deno, checking that `deno.lock` matches its `deno.json` (Ubuntu)
+- **Edge Function**: formats, lints, type-checks and tests every Edge Function with Deno,
+  checking that each `deno.lock` matches its `deno.json` (Ubuntu)
 - **Simulator**: runs the Python tests of the simulator (Ubuntu)
 
 All checks except the iOS build are required to merge into `main`. The iOS build runs on
