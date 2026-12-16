@@ -348,6 +348,8 @@ voted in which event.
 | `notify_member_joined()` | Trigger on `event_members` insert of an attendee | Tells the organizer. |
 | `claim_notifications(max_rows)` | `security definer` function, only for `service_role` | Takes the notifications that are waiting, from the last hour, and returns what is needed to write and send them, with the devices of each recipient. Runs at the same time never take the same one; what is not marked as sent can be taken again after 5 minutes. |
 | `finish_notifications(done, gone_devices)` | `security definer` function, only for `service_role` | Marks notifications as sent and deletes the devices that Firebase reports as gone. |
+| `private.request_notifications_run()` | Function run by the job | If something from the last hour is waiting, calls the Edge Function `send-notifications` through `pg_net`, with the address and the secret stored in Vault. Without them it only leaves a warning. |
+| `private.delete_old_notifications()` | Function run by the job | Deletes the notifications older than 30 days and the devices that have not registered for 90. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
 `event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`
@@ -363,6 +365,14 @@ itself. `create_poll` runs as the caller, so it is not flagged.
 | Every minute (`close-expired-polls`) | Close expired polls with `private.close_expired_polls()`: pick the winning option, set `closed_at` and copy the date or the place to the event. |
 | Every day at 03:00 UTC (`purge-cron-history`) | Delete the runs older than 7 days from `cron.job_run_details`, which pg_cron never empties on its own. |
 | Every minute (`delete-expired-locations`) | Delete the positions whose location window is closed with `private.delete_expired_locations()`: exactly the negation of the window the policies check, so it also catches events whose date was moved or removed. |
+| Every minute (`send-notifications`) | Start a run of the Edge Function with `private.request_notifications_run()`, only if something is waiting. |
+| Every day at 03:30 UTC (`delete-old-notifications`) | Delete old notifications and unused devices with `private.delete_old_notifications()`. |
+
+Supabase lets every database role read the queue of `pg_net` (`net.http_request_queue`),
+with the headers in plain text, and a migration cannot revoke it. The Data API does not
+expose the `net` schema, so users of the app cannot reach it, but for that reason the job
+sends a secret that is only good for starting a run, never a key of the project
+([ADR-0005](adr/0005-push-notifications.md)).
 
 `pg_cron` is installed in `pg_catalog`, as Supabase requires. The jobs run as
 `postgres`; scheduling a job with an existing name replaces it.

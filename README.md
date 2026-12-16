@@ -161,6 +161,19 @@ through Firebase Cloud Messaging. To run it locally:
    curl -X POST http://127.0.0.1:54321/functions/v1/send-notifications -H "x-job-secret: <your secret>"
    ```
 
+A job of the database calls it every minute if something is waiting. It needs the address
+and the secret in Vault, created once in the SQL editor of each environment:
+
+```sql
+select vault.create_secret('http://kong:8000/functions/v1/send-notifications', 'send_notifications_url');
+select vault.create_secret('<your secret>', 'notifications_job_secret');
+```
+
+That address is the local one. The hosted project uses
+`https://<project ref>.supabase.co/functions/v1/send-notifications` and a different secret,
+and its function also needs `WEB_URL` (see `supabase/functions/.env.example`). Without
+these two values, notifications are saved but never sent.
+
 ### Run the app
 
 ```sh
