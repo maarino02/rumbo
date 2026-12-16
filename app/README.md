@@ -32,3 +32,14 @@ The app reads its backend address at build time from `config/local.json` or
 `config/production.json` (`--dart-define-from-file`). Only public values go there: the
 Supabase URL, the publishable key and the web address (`WEB_URL`) used in sign-in and
 invitation links. Every other key stays on the server.
+
+Push notifications use one Firebase project in every environment. Its client configuration
+is public by design, like the publishable key, and is in three places:
+`lib/core/config/firebase_config.dart` (web), `web/push/firebase-messaging-sw.js` (the
+service worker, which cannot read the first) and `android/app/google-services.json`. A test
+checks that they match, and that the service worker loads the same version of the Firebase
+SDK as the Flutter plugin.
+
+To use your own project, register an Android and a web app in it, replace those values and
+the VAPID key (Project settings > Cloud Messaging > Web Push certificates), and set the
+service account of the same project in the `send-notifications` function.
