@@ -36,6 +36,8 @@ only the last position is stored and it is deleted automatically when the event 
     Postgres Changes
   - [ADR-0004](docs/adr/0004-ios-without-paid-developer-account.md): iOS without a paid
     Apple Developer account
+  - [ADR-0005](docs/adr/0005-push-notifications.md): Push notifications with an outbox and
+    Firebase Cloud Messaging
 
 ## Planned features
 
