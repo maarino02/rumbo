@@ -111,6 +111,7 @@ erDiagram
         uuid poll_id FK "nullable, only for polls"
         uuid actor_id FK "nullable, who joined"
         timestamptz created_at
+        timestamptz claimed_at "nullable, last taken to be sent"
         timestamptz sent_at "NULL while pending"
         timestamptz seen_at "nullable"
     }
@@ -345,6 +346,8 @@ voted in which event.
 | `notify_poll_opened()` | Trigger on `polls` insert | Tells every member of the event, whatever they answered, except who opened the poll. |
 | `notify_poll_closed()` | Trigger on `polls` update, when `closed_at` is set | Tells every member the result, except who closed the poll by hand. Without votes, only the organizer. |
 | `notify_member_joined()` | Trigger on `event_members` insert of an attendee | Tells the organizer. |
+| `claim_notifications(max_rows)` | `security definer` function, only for `service_role` | Takes the notifications that are waiting, from the last hour, and returns what is needed to write and send them, with the devices of each recipient. Runs at the same time never take the same one; what is not marked as sent can be taken again after 5 minutes. |
+| `finish_notifications(done, gone_devices)` | `security definer` function, only for `service_role` | Marks notifications as sent and deletes the devices that Firebase reports as gone. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
 `event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`
