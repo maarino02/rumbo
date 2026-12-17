@@ -161,6 +161,7 @@ void main() {
     push.unregisterPending = Completer();
 
     await goTo(tester, '/profile');
+    await tester.ensureVisible(find.text('Cerrar sesión'));
     await tester.tap(find.text('Cerrar sesión'));
     await tester.pump();
     await tester.pump();

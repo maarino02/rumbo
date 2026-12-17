@@ -4,9 +4,9 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rumbo/core/config/firebase_config.dart';
-import 'package:rumbo/features/notifications/data/push_support_stub.dart'
+import 'package:rumbo/features/notifications/data/browser_push_stub.dart'
     // The web file uses libraries that only exist when compiling for the web.
-    if (dart.library.js_interop) 'package:rumbo/features/notifications/data/push_support_web.dart';
+    if (dart.library.js_interop) 'package:rumbo/features/notifications/data/browser_push_web.dart';
 import 'package:rumbo/features/notifications/domain/notifications_failure.dart';
 
 final pushMessagingProvider = Provider<PushMessaging>(
@@ -35,18 +35,24 @@ class PushMessaging {
       FirebaseConfig.isSupported && (!kIsWeb || browserSupportsPush);
 
   /// Whether the user lets the app show notifications. Asks nothing.
-  Future<bool> hasPermission() => _guard((messaging) async {
-    final settings = await messaging.getNotificationSettings();
-    return _isGranted(settings);
-  });
+  Future<bool> hasPermission() async {
+    if (kIsWeb) return browserAllowsNotifications;
+    return _guard((messaging) async {
+      final settings = await messaging.getNotificationSettings();
+      return _isGranted(settings);
+    });
+  }
 
   /// Asks for permission to show notifications, if it is not given yet, and
   /// returns whether the app has it. Without a limit of time: the user may
   /// take a while to answer.
-  Future<bool> requestPermission() => _guard((messaging) async {
-    final settings = await messaging.requestPermission();
-    return _isGranted(settings);
-  }, limit: null);
+  Future<bool> requestPermission() async {
+    if (kIsWeb) return askBrowserForNotifications();
+    return _guard((messaging) async {
+      final settings = await messaging.requestPermission();
+      return _isGranted(settings);
+    }, limit: null);
+  }
 
   static bool _isGranted(NotificationSettings settings) =>
       settings.authorizationStatus == AuthorizationStatus.authorized;

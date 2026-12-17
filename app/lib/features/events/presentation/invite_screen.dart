@@ -12,6 +12,7 @@ import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
 import 'package:rumbo/features/events/presentation/open_in_app.dart';
+import 'package:rumbo/features/notifications/presentation/notifications_offer.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// The preview of the event an invitation code leads to, or `null` if it
@@ -226,13 +227,16 @@ class _EventCardState extends ConsumerState<_EventCard> {
       );
       return;
     }
+    if (!mounted) return;
+    ref.invalidate(myEventsProvider);
     if (!widget.preview.isMember) {
+      setState(() => _joining = false);
+      await offerNotifications(context, ref);
       messenger.showSnackBar(
         const SnackBar(content: Text('Te has unido a la quedada')),
       );
     }
     if (!mounted) return;
-    ref.invalidate(myEventsProvider);
     // `go`, not `push`: "back" from the event leads home, not to the
     // invitation.
     context.go(AppRoutes.event(eventId));

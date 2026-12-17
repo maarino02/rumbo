@@ -50,8 +50,8 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsStatus> {
     try {
       if (!await _messaging.hasPermission()) return NotificationsStatus.blocked;
     } on NotificationsFailure {
-      // Firebase could not start, for example offline on the web. What the
-      // user chose still holds, and the next start tries again.
+      // Firebase could not start. What the user chose still holds, and the
+      // next start tries again.
       return NotificationsStatus.on;
     }
     // On every start: the id can change, and the server deletes the devices
@@ -61,20 +61,21 @@ class NotificationsNotifier extends AsyncNotifier<NotificationsStatus> {
     return NotificationsStatus.on;
   }
 
-  /// Turns notifications on, asking for permission if needed. Ends in
-  /// [NotificationsStatus.blocked] without it, and throws a
+  /// Turns notifications on, asking for permission if needed, and returns how
+  /// they end: [NotificationsStatus.blocked] without it. Throws a
   /// [NotificationsFailure] if the device could not be registered.
-  Future<void> enable() async {
+  Future<NotificationsStatus> enable() async {
     final userId = _userId;
-    if (userId == null) return;
+    if (userId == null) return NotificationsStatus.off;
     // Outside the queue: browsers only ask right after a tap.
     final granted = await _messaging.requestPermission();
     if (granted) await _inOrder(() => _register(userId));
     await _store.setWanted(userId, wanted: true);
-    _show(
-      userId,
-      granted ? NotificationsStatus.on : NotificationsStatus.blocked,
-    );
+    final status = granted
+        ? NotificationsStatus.on
+        : NotificationsStatus.blocked;
+    _show(userId, status);
+    return status;
   }
 
   /// Turns notifications off on this device; the others of the user keep

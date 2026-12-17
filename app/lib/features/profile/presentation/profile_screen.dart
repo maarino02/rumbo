@@ -8,6 +8,7 @@ import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_validators.dart';
 import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
 import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
+import 'package:rumbo/features/notifications/presentation/notifications_switch.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
@@ -69,6 +70,7 @@ class _ProfileContent extends ConsumerWidget {
               // The key gives a fresh form (and controller) for another
               // user's profile, instead of keeping the previous text.
               _NameForm(key: ValueKey(profile.id), profile: profile),
+              const NotificationsSwitch(),
               const SizedBox(height: 32),
               OutlinedButton.icon(
                 icon: const Icon(Icons.logout),
