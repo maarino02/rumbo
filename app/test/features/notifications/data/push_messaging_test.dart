@@ -7,6 +7,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:rumbo/core/config/firebase_config.dart';
 import 'package:rumbo/features/notifications/data/push_messaging.dart';
 import 'package:rumbo/features/notifications/domain/notifications_failure.dart';
+import 'package:rumbo/features/notifications/domain/push_message.dart';
 
 class _MockMessaging extends Mock implements FirebaseMessaging {}
 
@@ -15,6 +16,8 @@ class _MockSettings extends Mock implements NotificationSettings {}
 void main() {
   late _MockMessaging firebase;
   late StreamController<String> registered;
+  late StreamController<RemoteMessage> received;
+  late StreamController<RemoteMessage> opened;
   late PushMessaging messaging;
 
   setUp(() {
@@ -24,7 +27,15 @@ void main() {
     registered = StreamController.broadcast(sync: true);
     addTearDown(registered.close);
     when(() => firebase.onRegistered).thenAnswer((_) => registered.stream);
-    messaging = PushMessaging(() async => firebase);
+    received = StreamController.broadcast(sync: true);
+    addTearDown(received.close);
+    opened = StreamController.broadcast(sync: true);
+    addTearDown(opened.close);
+    messaging = PushMessaging(
+      () async => firebase,
+      onMessage: received.stream,
+      onMessageOpenedApp: opened.stream,
+    );
   });
 
   void whenRegistering(Future<void> Function() answer) => when(
@@ -89,4 +100,42 @@ void main() {
       expect(await messaging.requestPermission(), granted);
     });
   }
+
+  RemoteMessage about(String eventId) => RemoteMessage(
+    data: {'event_id': eventId},
+    notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
+  );
+
+  test('received gives the messages about events, and no others', () async {
+    final messages = <PushMessage>[];
+    final subscription = messaging.received().listen(messages.add);
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+    received
+      ..add(const RemoteMessage())
+      ..add(about('event-1'));
+    await pumpEventQueue();
+
+    expect(messages.single.eventId, 'event-1');
+    expect(messages.single.title, 'Cena');
+    expect(messages.single.body, 'Vota');
+  });
+
+  test('openedEvents starts with the one that opened the app, and loses none '
+      'meanwhile', () async {
+    final initial = Completer<RemoteMessage?>();
+    when(firebase.getInitialMessage).thenAnswer((_) => initial.future);
+    final events = <String>[];
+    final subscription = messaging.openedEvents().listen(events.add);
+    await pumpEventQueue();
+    opened.add(about('event-2'));
+    initial.complete(about('event-1'));
+    await pumpEventQueue();
+    opened.add(about('event-3'));
+    await pumpEventQueue();
+
+    expect(events, ['event-1', 'event-2', 'event-3']);
+    await subscription.cancel();
+    expect(opened.hasListener, isFalse);
+  });
 }

@@ -5,6 +5,7 @@ import 'package:rumbo/features/notifications/data/notification_settings_store.da
 import 'package:rumbo/features/notifications/data/push_devices_repository.dart';
 import 'package:rumbo/features/notifications/data/push_messaging.dart';
 import 'package:rumbo/features/notifications/domain/notifications_failure.dart';
+import 'package:rumbo/features/notifications/domain/push_message.dart';
 
 /// A [PushMessaging] without Firebase. By default the device does not support
 /// push, so the tests of other features are not asked about notifications.
@@ -55,6 +56,26 @@ class FakePushMessaging extends Fake implements PushMessaging {
     log?.add('fcm unregister');
     await unregisterPending?.future;
     if (failure case final failure?) throw failure;
+  }
+
+  /// What arrives while the app is in front, and what the user taps. Broadcast
+  /// to know whether somebody listens.
+  final incoming = StreamController<PushMessage>.broadcast();
+  final taps = StreamController<String>.broadcast();
+
+  /// The event of the notification that opened the app.
+  String? initialEvent;
+
+  @override
+  Stream<PushMessage> received() => incoming.stream;
+
+  @override
+  Stream<String> openedEvents() async* {
+    if (initialEvent case final id?) {
+      initialEvent = null;
+      yield id;
+    }
+    yield* taps.stream;
   }
 }
 

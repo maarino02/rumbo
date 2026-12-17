@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
@@ -11,6 +12,17 @@ external String get _permission;
 
 @JS('Notification.requestPermission')
 external JSPromise<JSString> _requestPermission();
+
+@JS('navigator.serviceWorker.addEventListener')
+external void _addWorkerListener(String type, JSFunction listener);
+
+@JS('navigator.serviceWorker.removeEventListener')
+external void _removeWorkerListener(String type, JSFunction listener);
+
+/// Gives a type to a JavaScript object, at no cost: it does not wrap it.
+extension type _MessageEvent(JSObject _) implements JSObject {
+  external JSAny? get data;
+}
 
 /// Whether the browser has what web push needs: in JavaScript,
 /// `'PushManager' in window && 'Notification' in window`.
@@ -26,3 +38,44 @@ bool get browserAllowsNotifications => _permission == 'granted';
 /// can show notifications.
 Future<bool> askBrowserForNotifications() async =>
     (await _requestPermission().toDart).toDart == 'granted';
+
+@JS('navigator.serviceWorker.getRegistration')
+external JSPromise<_WorkerRegistration?> _getWorkerRegistration(String path);
+
+extension type _WorkerRegistration(JSObject _) implements JSObject {
+  external _PushManager get pushManager;
+}
+
+extension type _PushManager(JSObject _) implements JSObject {
+  external JSPromise<JSObject?> getSubscription();
+}
+
+/// Whether the browser keeps the subscription of the service worker at
+/// [workerPath]. It deletes it when the user takes the permission away.
+Future<bool> browserHasPushSubscription(String workerPath) async {
+  final registration = await _getWorkerRegistration(workerPath).toDart;
+  return await registration?.pushManager.getSubscription().toDart != null;
+}
+
+/// The events whose notification the user tapped while the app was open in a
+/// tab: `web/push/firebase-messaging-sw.js` brings the tab to the front and
+/// sends it the id. Without a tab it opens one at the address of the event,
+/// and there is nothing to hear here.
+Stream<String> get browserOpenedEvents {
+  late final StreamController<String> controller;
+  // One function kept in a variable: each `toJS` creates a different one, and
+  // the browser only removes the one that was added.
+  final listener = (_MessageEvent message) {
+    // Firebase sends its own messages the same way: those have no such field.
+    if (message.data case final JSObject data
+        when data.isA<JSObject>() && data.has('openEventId')) {
+      final id = data['openEventId'];
+      if (id.isA<JSString>()) controller.add((id! as JSString).toDart);
+    }
+  }.toJS;
+  controller = StreamController(
+    onListen: () => _addWorkerListener('message', listener),
+    onCancel: () => _removeWorkerListener('message', listener),
+  );
+  return controller.stream;
+}

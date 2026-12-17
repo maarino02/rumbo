@@ -29,6 +29,22 @@ void main() {
     expect(versions.toSet(), {_pluginSdkVersion()});
   });
 
+  test('the service worker answers a tap before Firebase does', () {
+    final source = worker.readAsStringSync();
+    // The listeners run in the order they were added, and Firebase adds its
+    // own when it loads.
+    final own = source.indexOf("addEventListener('notificationclick'");
+    expect(own, isNonNegative);
+    expect(own, lessThan(source.indexOf('importScripts(')));
+  });
+
+  test('the service worker and the app agree on their message', () {
+    final app = File('lib/features/notifications/data/browser_push_web.dart')
+        .readAsStringSync();
+    expect(worker.readAsStringSync(), contains('{ openEventId: eventId }'));
+    expect(app, contains("data['openEventId']"));
+  });
+
   test('Android uses the same project, with the id of the app', () {
     final services = jsonDecode(
       File('android/app/google-services.json').readAsStringSync(),
