@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read by MainActivity, which creates the channel, and by AndroidManifest.xml. Android
+         remembers what the user chose for each id: a new one would lose it. -->
+    <string name="events_channel_id" translatable="false">events</string>
+    <!-- What the user sees in the settings of the system. -->
+    <string name="events_channel_name">Quedadas</string>
+    <string name="events_channel_description">Votaciones y gente que se une a tus quedadas</string>
+    <!-- The seed color of lib/app/theme.dart. -->
+    <color name="notification_accent">#E65100</color>
+</resources>
