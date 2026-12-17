@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/app/sharing_banner.dart';
 import 'package:rumbo/app/theme.dart';
+import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
 
 /// Root widget of the app.
 ///
@@ -14,6 +15,9 @@ class RumboApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Providers only run while something listens to them. Nothing is drawn
+    // here: this keeps the device registered from the start of the app.
+    ref.listen(notificationsProvider, (_, _) {});
     return MaterialApp.router(
       title: 'Rumbo',
       theme: buildTheme(Brightness.light),

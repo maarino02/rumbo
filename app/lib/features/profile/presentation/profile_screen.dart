@@ -7,6 +7,7 @@ import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_validators.dart';
 import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
+import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
@@ -75,7 +76,13 @@ class _ProfileContent extends ConsumerWidget {
                 // The router sends the user to sign-in when the session ends.
                 onPressed: () async {
                   final auth = ref.read(authRepositoryProvider);
-                  await ref.read(sharingProvider.notifier).stopToSignOut();
+                  // Both need the session, and neither depends on the other.
+                  await Future.wait([
+                    ref.read(sharingProvider.notifier).stopToSignOut(),
+                    ref
+                        .read(notificationsProvider.notifier)
+                        .unregisterToSignOut(),
+                  ]);
                   await auth.signOut();
                 },
               ),

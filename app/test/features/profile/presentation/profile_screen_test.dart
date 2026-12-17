@@ -17,6 +17,7 @@ import 'package:rumbo/features/profile/presentation/profile_screen.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
 import '../../../helpers/fake_locations_repository.dart';
+import '../../../helpers/fake_notifications.dart';
 import '../../../helpers/fake_profile_repository.dart';
 
 final _name = find.widgetWithText(TextFormField, 'Nombre');
@@ -136,6 +137,37 @@ void main() {
     expect(auth.currentUser, isNotNull, reason: 'it still needs the session');
 
     locations.stopPending!.complete();
+    await tester.pumpAndSettle();
+    expect(auth.currentUser, isNull);
+  });
+
+  testWidgets('registers the device at startup and deletes it before signing '
+      'out', (tester) async {
+    final log = <String>[];
+    final push = FakePushMessaging(isSupported: true, log: log)
+      ..permission = true;
+    await pumpAppAt(
+      tester,
+      auth,
+      profiles: profiles,
+      push: push,
+      pushDevices: FakePushDevicesRepository(log: log),
+      notificationSettings: FakeNotificationSettingsStore()
+        ..choices[testUser.id] = true,
+    );
+    // No screen about notifications was opened.
+    expect(log, ['fcm register', 'save fid-1']);
+    log.clear();
+    push.unregisterPending = Completer();
+
+    await goTo(tester, '/profile');
+    await tester.tap(find.text('Cerrar sesión'));
+    await tester.pump();
+    await tester.pump();
+    expect(log, ['delete fid-1', 'fcm unregister']);
+    expect(auth.currentUser, isNotNull, reason: 'it still needs the session');
+
+    push.unregisterPending!.complete();
     await tester.pumpAndSettle();
     expect(auth.currentUser, isNull);
   });
