@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-16
+- Changed by: [ADR-0006](0006-news-without-push.md) (notifications on iOS)
 
 ## Context
 
@@ -43,8 +44,8 @@ Three facts shape the design:
   installation. A device belongs to one account at a time: `register_device()` moves it to
   whoever signs in on it, and signing out deletes it.
 - **With the app open.** Android and the web show a message inside the app. iOS has no
-  push: when the app comes back to the foreground, it reads the unseen rows of
-  `notifications` and shows them as local notifications.
+  push: when the app starts or comes back to the foreground, it reads the unseen rows of
+  `notifications` and shows them inside the app ([ADR-0006](0006-news-without-push.md)).
 
 ## Alternatives considered
 

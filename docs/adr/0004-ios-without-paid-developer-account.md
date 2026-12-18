@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-01
+- Changed by: [ADR-0006](0006-news-without-push.md) (notifications on iOS)
 
 ## Context
 
@@ -42,10 +43,10 @@ required:
 - **Links.** Invitation and magic links open the app through the custom URL scheme
   `rumbo://`, which needs no capability. The same links work on Android, and the web
   version handles them as normal routes.
-- **Notifications.** No remote push on iOS. Notifications for new events and closed polls
-  are local notifications, created by the app when it is running or comes back to the
-  foreground and finds new data. Android and the web receive push through Firebase Cloud
-  Messaging.
+- **Notifications.** No remote push on iOS. When the app starts or comes back to the
+  foreground, it shows what is new inside the app, without notifications of the system
+  ([ADR-0006](0006-news-without-push.md)). Android and the web receive push through
+  Firebase Cloud Messaging.
 - **Live Activity.** A widget extension written in Swift with ActivityKit, connected to
   Flutter through a platform channel. The app starts the Live Activity when the attendee
   turns on "on my way", which always happens in the foreground. While sharing, the app
@@ -96,8 +97,8 @@ to share the position.
 
 ### Negative and risks
 
-- iOS users only see notifications about new events and closed polls when the app runs;
-  nothing arrives while it is closed.
+- iOS users only find out what is new when they open the app; nothing arrives while it is
+  closed, and nothing is left in the notification center.
 - Updating a Live Activity from the background without push notifications is possible
   while the app has background runtime such as location updates, but Apple recommends
   push notifications for frequent updates. The system may throttle or delay updates,

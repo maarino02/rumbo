@@ -7,8 +7,8 @@ Meetups with friends and live arrival tracking, with privacy by design. One Flut
 codebase for Android, iOS and the web, backed by Supabase.
 
 > **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
-> profile), 3 (events and invitations), 4 (polls) and 5 (on my way) are complete; next is
-> phase 6 (notifications). See the [roadmap](#roadmap).
+> profile), 3 (events and invitations), 4 (polls), 5 (on my way) and 6 (notifications) are
+> complete; next is phase 7 (Live Activity). See the [roadmap](#roadmap).
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
@@ -38,6 +38,8 @@ only the last position is stored and it is deleted automatically when the event 
     Apple Developer account
   - [ADR-0005](docs/adr/0005-push-notifications.md): Push notifications with an outbox and
     Firebase Cloud Messaging
+  - [ADR-0006](docs/adr/0006-news-without-push.md): Show what is new inside the app on
+    devices without push
 
 ## Planned features
 
@@ -49,7 +51,8 @@ only the last position is stored and it is deleted automatically when the event 
 - "On my way" mode: live position, distance and estimated time of arrival on the map
 - Location privacy enforced with PostgreSQL Row-Level Security: members only, a time
   window computed with the server clock, last position only, automatic deletion
-- Notifications for new events and closed polls
+- Notifications when a poll opens or closes and when someone joins an event, on every
+  device: push on Android and the web, inside the app where there is no push
 - A simple chat per event
 - iOS Live Activity ("Ana arrives in 4 min") and an equivalent persistent notification
   on Android
@@ -63,7 +66,7 @@ only the last position is stored and it is deleted automatically when the event 
 | Backend           | Supabase: PostgreSQL with Row-Level Security, Auth, Realtime, Storage |
 | Server logic      | Supabase Edge Functions (TypeScript), pg_cron                    |
 | Maps              | flutter_map with OpenStreetMap, Nominatim, OpenRouteService      |
-| Notifications     | Firebase Cloud Messaging (Android, web), local notifications (iOS) |
+| Notifications     | Firebase Cloud Messaging (Android, web); in-app news without push  |
 | iOS integration   | Swift and ActivityKit through platform channels                  |
 | Tooling           | Python (simulator), HTML/CSS/JS (landing page)                   |
 | Testing & CI      | flutter_test, pgTAP, GitHub Actions                              |
@@ -79,7 +82,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 3 - Events:** events on the map, place search, invitation links and attendance
 - [x] **Phase 4 - Polls:** date and place polls with automatic closing
 - [x] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
-- [ ] **Phase 6 - Notifications:** push on Android and web, local notifications on iOS
+- [x] **Phase 6 - Notifications:** push on Android and web, in-app news on iOS
 - [ ] **Phase 7 - Live Activity:** iOS Live Activity and persistent Android notification
 - [ ] **Phase 8 - Chat:** real-time messages per event
 - [ ] **Phase 9 - Release:** landing page, screenshots, demo video and APK
