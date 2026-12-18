@@ -137,7 +137,7 @@ erDiagram
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
 | `notifications` | What a member has to be told: the outbox of [ADR-0005](adr/0005-push-notifications.md). | One row per recipient, written by triggers in the same transaction as the change. Only ids: the text is written when it is sent. |
-| `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); iOS uses local notifications ([ADR-0005](adr/0005-push-notifications.md)). A device belongs to the last account that signed in on it. |
+| `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); devices without push show the unseen `notifications` inside the app ([ADR-0006](adr/0006-news-without-push.md)). A device belongs to the last account that signed in on it. |
 
 ## Integrity constraints
 
