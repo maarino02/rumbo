@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/app/news_listener.dart';
 import 'package:rumbo/app/push_listener.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/app/sharing_banner.dart';
@@ -31,8 +32,9 @@ class RumboApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
       // Around the navigator, so the strip stays above every screen.
-      builder: (context, child) =>
-          PushListener(child: SharingBanner(child: child!)),
+      builder: (context, child) => PushListener(
+        child: NewsListener(child: SharingBanner(child: child!)),
+      ),
     );
   }
 }

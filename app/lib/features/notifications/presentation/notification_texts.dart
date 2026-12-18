@@ -42,3 +42,6 @@ String notificationText(UnseenNotification notification) {
           : 'La votación $ofThe ha terminado sin votos',
   };
 }
+
+/// The message when several things happened while the app was closed.
+String newsCountMessage(int count) => 'Tienes $count novedades';
