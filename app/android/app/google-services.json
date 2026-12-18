@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "339138674645",
+    "project_id": "rumbo-quedadas",
+    "storage_bucket": "rumbo-quedadas.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:339138674645:android:c14de15c403e7a5c0fc75c",
+        "android_client_info": {
+          "package_name": "io.github.maarino02.rumbo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDnifIRqd_fsSQ1rufobR5m5r0wW9ZE3iM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

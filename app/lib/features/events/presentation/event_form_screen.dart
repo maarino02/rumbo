@@ -19,6 +19,7 @@ import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/event_validators.dart';
 import 'package:rumbo/features/events/presentation/my_events_provider.dart';
 import 'package:rumbo/features/events/presentation/open_ended_switch.dart';
+import 'package:rumbo/features/notifications/presentation/notifications_offer.dart';
 import 'package:rumbo/features/places/domain/place.dart';
 import 'package:rumbo/features/places/presentation/place_picker.dart';
 
@@ -276,6 +277,10 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     ref.invalidate(myEventsProvider);
     if (!_isNew) {
       unawaited(ref.read(eventProvider(saved.id).notifier).reload());
+    } else {
+      setState(() => _submitting = false);
+      await offerNotifications(context, ref);
+      if (!mounted) return;
     }
     // The messenger belongs to the whole app, so the message stays visible
     // on the next screen.
