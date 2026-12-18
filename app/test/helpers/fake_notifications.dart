@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/features/notifications/data/notification_settings_store.dart';
+import 'package:rumbo/features/notifications/data/notifications_repository.dart';
 import 'package:rumbo/features/notifications/data/push_devices_repository.dart';
 import 'package:rumbo/features/notifications/data/push_messaging.dart';
 import 'package:rumbo/features/notifications/domain/notifications_failure.dart';
 import 'package:rumbo/features/notifications/domain/push_message.dart';
+import 'package:rumbo/features/notifications/domain/unseen_notification.dart';
 
 /// A [PushMessaging] without Firebase. By default the device does not support
 /// push, so the tests of other features are not asked about notifications.
@@ -117,4 +119,36 @@ class FakeNotificationSettingsStore extends Fake
 
   @override
   Future<void> setInstallationId(String? id) async => this.id = id;
+}
+
+class FakeNotificationsRepository extends Fake
+    implements NotificationsRepository {
+  /// What [fetchUnseen] returns.
+  List<UnseenNotification> unseen = [];
+
+  /// What was marked, in order: `seen n-1,n-2` and `event event-1`.
+  final marked = <String>[];
+
+  /// When set, every call fails with it.
+  NotificationsFailure? failure;
+
+  @override
+  Future<List<UnseenNotification>> fetchUnseen({
+    required DateTime since,
+  }) async {
+    if (failure case final failure?) throw failure;
+    return unseen.where((n) => !n.createdAt.isBefore(since)).toList();
+  }
+
+  @override
+  Future<void> markSeen(Iterable<String> ids) async {
+    marked.add('seen ${ids.join(',')}');
+    if (failure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> markEventSeen(String eventId) async {
+    marked.add('event $eventId');
+    if (failure case final failure?) throw failure;
+  }
 }

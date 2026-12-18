@@ -16,6 +16,7 @@ import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
 import 'package:rumbo/features/notifications/data/notification_settings_store.dart';
+import 'package:rumbo/features/notifications/data/notifications_repository.dart';
 import 'package:rumbo/features/notifications/data/push_devices_repository.dart';
 import 'package:rumbo/features/notifications/data/push_messaging.dart';
 import 'package:rumbo/features/places/data/place_search_repository.dart';
@@ -147,6 +148,7 @@ ProviderScope appWith(
   FakePushMessaging? push,
   FakePushDevicesRepository? pushDevices,
   FakeNotificationSettingsStore? notificationSettings,
+  FakeNotificationsRepository? notifications,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -179,6 +181,9 @@ ProviderScope appWith(
     notificationSettingsStoreProvider.overrideWithValue(
       notificationSettings ?? FakeNotificationSettingsStore(),
     ),
+    notificationsRepositoryProvider.overrideWithValue(
+      notifications ?? FakeNotificationsRepository(),
+    ),
     ...overrides,
   ],
   child: const RumboApp(),
@@ -199,6 +204,7 @@ Future<void> pumpAppAt(
   FakePushMessaging? push,
   FakePushDevicesRepository? pushDevices,
   FakeNotificationSettingsStore? notificationSettings,
+  FakeNotificationsRepository? notifications,
   List<Override> overrides = const [],
   bool settle = true,
 }) async {
@@ -214,6 +220,7 @@ Future<void> pumpAppAt(
       push: push,
       pushDevices: pushDevices,
       notificationSettings: notificationSettings,
+      notifications: notifications,
       overrides: overrides,
     ),
   );

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/push_listener.dart';
+import 'package:rumbo/features/notifications/domain/notifications_failure.dart';
 import 'package:rumbo/features/notifications/domain/push_message.dart';
 import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
 
@@ -123,5 +124,73 @@ void main() {
 
     // A second one would have waited for the first to go away.
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  group('marks as seen', () {
+    late FakeNotificationsRepository notifications;
+
+    Future<void> openAt(WidgetTester tester, String location) => pumpAppAt(
+      tester,
+      auth,
+      events: FakeEventsRepository()..events = [testEvent(id: 'event-2')],
+      push: push,
+      notificationSettings: settings,
+      notifications: notifications = FakeNotificationsRepository(),
+      location: location,
+    );
+
+    testWidgets('the event on screen, once while the user stays in it', (
+      tester,
+    ) async {
+      await openAt(tester, '/events/event-2');
+      await goTo(tester, '/events/event-2/live', settle: false);
+      await goTo(tester, '/events/event-2');
+      expect(notifications.marked, ['event event-2']);
+
+      await goTo(tester, '/');
+      await goTo(tester, '/events/event-2');
+      expect(notifications.marked, ['event event-2', 'event event-2']);
+    });
+
+    testWidgets('the event the app starts on, as from an address', (
+      tester,
+    ) async {
+      tester.binding.platformDispatcher.defaultRouteNameTestValue =
+          '/events/event-2';
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+      await tester.pumpWidget(
+        appWith(
+          auth,
+          events: FakeEventsRepository()..events = [testEvent(id: 'event-2')],
+          notifications: notifications = FakeNotificationsRepository(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(currentLocation(tester).path, '/events/event-2');
+      expect(notifications.marked, ['event event-2']);
+    });
+
+    testWidgets('also where there is no push', (tester) async {
+      push.isSupported = false;
+      await openAt(tester, '/events/event-2');
+      expect(notifications.marked, ['event event-2']);
+    });
+
+    testWidgets('nothing on other screens', (tester) async {
+      await openAt(tester, '/events/new');
+      await goTo(tester, '/profile');
+      expect(notifications.marked, isEmpty);
+    });
+
+    testWidgets('a failure goes unnoticed', (tester) async {
+      await openAt(tester, '/');
+      notifications.failure = NotificationsFailure.network;
+      await goTo(tester, '/events/event-2');
+      expect(notifications.marked, ['event event-2']);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
