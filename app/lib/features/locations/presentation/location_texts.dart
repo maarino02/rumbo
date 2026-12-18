@@ -102,3 +102,8 @@ String locationFailureMessage(LocationFailure failure) => switch (failure) {
     'No hay conexión con el servidor. Comprueba tu conexión a internet.',
   LocationFailure.unknown => 'Algo ha fallado. Vuelve a intentarlo.',
 };
+
+/// What happens when the user leaves the app while sharing (ADR-0007).
+String whileSharingText({required bool inBackground}) => inBackground
+    ? 'Se sigue compartiendo aunque salgas de la app, hasta que pulses Parar.'
+    : 'Mantén esta pestaña abierta mientras compartes.';

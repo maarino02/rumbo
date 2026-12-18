@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/features/events/domain/members_change.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
+import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
 import 'package:rumbo/features/locations/domain/locations_change.dart';
@@ -31,6 +32,7 @@ void main() {
   late FakeLocationsRepository locations;
   late FakeDeviceLocation device;
   late DateTime now;
+  late bool inBackground;
 
   // From 20:00 to 22:00, so the window goes from 19:00 to 23:00. Local time,
   // like the one on the screen.
@@ -43,6 +45,7 @@ void main() {
     locations = FakeLocationsRepository();
     device = FakeDeviceLocation();
     now = start;
+    inBackground = true;
   });
   tearDown(() => auth.close());
 
@@ -53,7 +56,10 @@ void main() {
     locations: locations,
     device: device,
     location: '/events/event-1',
-    overrides: [clockProvider.overrideWithValue(() => now)],
+    overrides: [
+      clockProvider.overrideWithValue(() => now),
+      canShareInBackgroundProvider.overrideWithValue(inBackground),
+    ],
   );
 
   Future<void> tap(WidgetTester tester, String text) async {
@@ -67,6 +73,23 @@ void main() {
     await tap(tester, _share);
     await tap(tester, 'Empezar a compartir');
   }
+
+  group('the sheet says what happens on leaving the app', () {
+    for (final background in [true, false]) {
+      testWidgets(background ? 'on Android and iOS' : 'on the web', (
+        tester,
+      ) async {
+        inBackground = background;
+        await openEvent(tester);
+        await tap(tester, _share);
+
+        expect(
+          find.textContaining(whileSharingText(inBackground: background)),
+          findsOneWidget,
+        );
+      });
+    }
+  });
 
   group('depending on the window', () {
     testWidgets('before it opens, says when', (tester) async {

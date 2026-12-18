@@ -105,7 +105,11 @@ class _OpenState extends ConsumerState<_Open> {
   String get _eventId => widget.event.id;
 
   Future<void> _start() async {
-    final mode = await showShareSheet(context, window: widget.window);
+    final mode = await showShareSheet(
+      context,
+      window: widget.window,
+      inBackground: ref.read(canShareInBackgroundProvider),
+    );
     if (mode == null || !mounted) return;
     await _run((sharing) => sharing.start(_eventId, mode));
   }

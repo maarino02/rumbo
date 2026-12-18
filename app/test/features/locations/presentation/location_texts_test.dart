@@ -92,4 +92,12 @@ void main() {
     expect(summary([onTheWay, arrived]), '1 de camino · 1 ha llegado');
     expect(summary([arrived, arrived]), '2 han llegado');
   });
+
+  test('what happens when the user leaves the app while sharing', () {
+    expect(
+      whileSharingText(inBackground: true),
+      contains('hasta que pulses Parar'),
+    );
+    expect(whileSharingText(inBackground: false), contains('pestaña abierta'));
+  });
 }

@@ -24,7 +24,11 @@ void main() {
   late FakeLocationsRepository repository;
   late ProviderContainer container;
 
+  /// Whether sharing can go on in the background: false is the web.
+  late bool inBackground;
+
   setUp(() {
+    inBackground = false;
     auth = FakeAuthRepository(user: testUser);
     device = FakeDeviceLocation();
     repository = FakeLocationsRepository();
@@ -34,6 +38,7 @@ void main() {
         authRepositoryProvider.overrideWithValue(auth),
         deviceLocationProvider.overrideWithValue(device),
         locationsRepositoryProvider.overrideWithValue(repository),
+        canShareInBackgroundProvider.overrideWith((ref) => inBackground),
       ],
     );
   });
@@ -418,7 +423,7 @@ void main() {
     });
   });
 
-  group('in the background', () {
+  group('in the background, on the web', () {
     testSharing('reads and sends nothing, and keeps the position', (
       tester,
     ) async {
@@ -553,5 +558,49 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(done, isTrue);
     });
+  });
+
+  group('in the background, on Android and iOS', () {
+    setUp(() => inBackground = true);
+
+    testSharing('goes on reading and sending', (tester) async {
+      await startSharing(tester);
+      await hide(tester);
+      await moveTo(tester, 50);
+      await tester.pump(SharingNotifier.minInterval);
+      await moveTo(tester, 100);
+      await tester.pump(SharingNotifier.minInterval);
+
+      expect(state(), on(SharingPhase.sharing));
+      expect(device.isOn, isTrue);
+      expect(repository.sent, [share(0), share(50), share(100)]);
+    });
+
+    testSharing('coming back changes nothing', (tester) async {
+      await startSharing(tester);
+      await hide(tester);
+      await show(tester);
+
+      expect(state(), on(SharingPhase.sharing));
+      // The same reading all along: the GPS was not turned off and on.
+      expect(device.modes, [TravelMode.walking]);
+    });
+
+    testSharing('starts also if it was hidden while starting', (tester) async {
+      device.pending = Completer();
+      unawaited(notifier().start('event-1', TravelMode.driving));
+      await hide(tester);
+      device.pending!.complete();
+      await tester.pump();
+
+      expect(device.isOn, isTrue);
+      expect(device.modes, [TravelMode.driving]);
+    });
+  });
+
+  testSharing('tells the device how the user travels', (tester) async {
+    await notifier().start('event-1', TravelMode.cycling);
+    await tester.pump();
+    expect(device.modes, [TravelMode.cycling]);
   });
 }

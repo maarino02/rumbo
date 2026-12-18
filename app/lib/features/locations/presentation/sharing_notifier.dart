@@ -83,13 +83,18 @@ class SharingNotifier extends Notifier<SharingState> {
     }
     if (!_isCurrent(session)) return;
 
+    final background = ref.read(canShareInBackgroundProvider);
     session
-      ..lifecycle = AppLifecycleListener(
-        // Hidden, not inactive: a system dialog on top of the app, such as
-        // the one of the permission, also makes it inactive.
-        onHide: () => _pause(session),
-        onShow: () => _resume(session),
-      )
+      // Only where it cannot go on in the background: there, a hidden app
+      // stops reading and sending, and starts again when it comes back.
+      ..lifecycle = background
+          ? null
+          : AppLifecycleListener(
+              // Hidden, not inactive: a system dialog on top of the app, such
+              // as the one of the permission, also makes it inactive.
+              onHide: () => _pause(session),
+              onShow: () => _resume(session),
+            )
       // On the container and not with `ref.listen`, here and for the row:
       // those pause when no screen watches this provider, and it must hear
       // when to stop also then.
@@ -98,10 +103,12 @@ class SharingNotifier extends Notifier<SharingState> {
         if (user == null && _isCurrent(session)) _end();
       })
       ..ownRow = _listenToOwnRow(session)
-      ..hidden = switch (WidgetsBinding.instance.lifecycleState) {
-        AppLifecycleState.hidden || AppLifecycleState.paused => true,
-        _ => false,
-      };
+      ..hidden =
+          !background &&
+          switch (WidgetsBinding.instance.lifecycleState) {
+            AppLifecycleState.hidden || AppLifecycleState.paused => true,
+            _ => false,
+          };
     if (!session.hidden) _listenToDevice(session);
     _showPhase(session);
   }
@@ -209,7 +216,7 @@ class SharingNotifier extends Notifier<SharingState> {
   void _listenToDevice(_Session session) {
     session.positions = ref
         .read(deviceLocationProvider)
-        .positions()
+        .positions(travelMode: session.travelMode)
         .listen(
           (position) {
             session.latest = position;

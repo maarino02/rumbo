@@ -1,15 +1,22 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
+import 'package:rumbo/features/locations/domain/travel_mode.dart';
 
 final deviceLocationProvider = Provider<DeviceLocation>(
   (ref) => DeviceLocation(GeolocatorPlatform.instance),
 );
+
+/// Whether the position can still be read and sent with the app in the
+/// background (ADR-0007). Android and iOS can; a browser slows down or stops
+/// a hidden tab.
+final canShareInBackgroundProvider = Provider<bool>((ref) => !kIsWeb);
 
 /// The position of the device, on Android, iOS and the web.
 ///
@@ -26,19 +33,53 @@ class DeviceLocation {
   /// The filter by distance that counts is in `SharingNotifier`: the one of
   /// the plugin does nothing on the web. This shorter one only keeps Android
   /// and iOS from waking the app for every step.
-  LocationSettings get _settings {
+  LocationSettings _settings(TravelMode travelMode) {
     const accuracy = LocationAccuracy.high;
     const distanceFilter = 10;
-    return _withoutGoogle
-        ? AndroidSettings(
-            accuracy: accuracy,
-            distanceFilter: distanceFilter,
-            forceLocationManager: true,
-          )
-        : const LocationSettings(
-            accuracy: accuracy,
-            distanceFilter: distanceFilter,
-          );
+    if (kIsWeb) {
+      return const LocationSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+      );
+    }
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android => AndroidSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+        forceLocationManager: _withoutGoogle,
+        // A foreground service: Android does not stop the app while it
+        // shows this notification.
+        foregroundNotificationConfig: const ForegroundNotificationConfig(
+          notificationTitle: 'Compartiendo tu ubicación',
+          notificationText: 'Hasta que pulses Parar en Rumbo',
+          notificationChannelName: 'Ubicación en segundo plano',
+          notificationIcon: AndroidResource(
+            name: 'ic_notification',
+            defType: 'drawable',
+          ),
+          color: Color(0xFFE65100),
+          setOngoing: true,
+        ),
+      ),
+      TargetPlatform.iOS => AppleSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+        activityType: switch (travelMode) {
+          TravelMode.walking || TravelMode.cycling => ActivityType.fitness,
+          TravelMode.driving => ActivityType.automotiveNavigation,
+        },
+        // Otherwise iOS stops the GPS when the user stands still for a
+        // while, and does not turn it on again until the app is in front.
+        pauseLocationUpdatesAutomatically: false,
+        allowBackgroundLocationUpdates: true,
+        // The blue mark in the status bar: the user always sees it.
+        showBackgroundLocationIndicator: true,
+      ),
+      _ => const LocationSettings(
+        accuracy: accuracy,
+        distanceFilter: distanceFilter,
+      ),
+    };
   }
 
   /// Asks for permission to read the position while the app is in use, if it
@@ -86,13 +127,17 @@ class DeviceLocation {
   /// Emits a [DeviceLocationFailure] as an error if the permission is taken
   /// away or location is turned off. Being without signal for a while is not
   /// an error: the next position comes when there is one.
-  Stream<DevicePosition> positions() {
+  ///
+  /// On Android and iOS it goes on with the app in the background, with a
+  /// notification or a mark in the status bar. [travelMode] helps iOS
+  /// read the GPS.
+  Stream<DevicePosition> positions({required TravelMode travelMode}) {
     StreamSubscription<Position>? reading;
     late final StreamController<DevicePosition> controller;
 
     void read() {
       reading = _geolocator
-          .getPositionStream(locationSettings: _settings)
+          .getPositionStream(locationSettings: _settings(travelMode))
           .listen(
             (position) => controller.add(
               DevicePosition(

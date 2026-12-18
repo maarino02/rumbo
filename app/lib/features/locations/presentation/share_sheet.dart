@@ -9,18 +9,22 @@ import 'package:rumbo/features/locations/presentation/location_texts.dart';
 Future<TravelMode?> showShareSheet(
   BuildContext context, {
   required LocationWindow window,
+  required bool inBackground,
 }) => showModalBottomSheet<TravelMode>(
   context: context,
   showDragHandle: true,
   // Taller than half of the screen if the text needs it.
   isScrollControlled: true,
-  builder: (context) => _ShareSheet(window),
+  builder: (context) => _ShareSheet(window, inBackground: inBackground),
 );
 
 class _ShareSheet extends StatefulWidget {
-  const _ShareSheet(this.window);
+  const _ShareSheet(this.window, {required this.inBackground});
 
   final LocationWindow window;
+
+  /// Whether sharing goes on with the app in the background.
+  final bool inBackground;
 
   @override
   State<_ShareSheet> createState() => _ShareSheetState();
@@ -66,9 +70,10 @@ class _ShareSheetState extends State<_ShareSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Solo se guarda tu última posición, y se envía mientras tengas '
-              'Rumbo abierto. Para calcular tu llegada, openrouteservice '
-              'recibe esa posición sin saber de quién es.',
+              'Solo se guarda tu última posición. '
+              '${whileSharingText(inBackground: widget.inBackground)} '
+              'Para calcular tu llegada, openrouteservice recibe esa '
+              'posición sin saber de quién es.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 24),
