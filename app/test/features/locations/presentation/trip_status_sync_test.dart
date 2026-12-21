@@ -111,6 +111,7 @@ void main() {
       TripContent(
         title: 'Cena',
         text: 'Llegas a las 20:15 · 1,2 km · A pie',
+        shortText: '20:15',
         updatedAt: now,
         link: Uri.parse('rumbo://app/events/event-1/live'),
       ),

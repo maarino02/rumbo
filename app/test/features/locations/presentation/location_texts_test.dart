@@ -85,6 +85,16 @@ void main() {
     expect(text(testLocation(latitude: 40.4341)), 'Has llegado');
   });
 
+  test('tripShortText', () {
+    final shared = DateTime(2027, 1, 15, 20);
+    final withoutRoute = testLocation(updatedAt: shared, eta: null);
+
+    expect(tripShortText(testLocation(updatedAt: shared), _place), '20:10');
+    expect(tripShortText(withoutRoute, _place), '2,0 km');
+    expect(tripShortText(withoutRoute, null), '');
+    expect(tripShortText(testLocation(latitude: 40.4341), _place), 'Aquí');
+  });
+
   test('formatDistance', () {
     expect(formatDistance(0), '0 m');
     expect(formatDistance(846), '850 m');
