@@ -167,7 +167,7 @@ erDiagram
 | `live_locations` | `UNIQUE (event_id, user_id)` | Only one position per member and event: history is impossible by design. Updates are upserts on this key. |
 | `live_locations` | Latitude and longitude ranges, `accuracy_m >= 0`, `distance_m >= 0`, `eta_s >= 0` | Valid positions and routes. |
 | `live_locations` | `CHECK (travel_mode IN ('walking', 'cycling', 'driving'))` | The modes the route service computes. |
-| `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000)` | Non-empty, bounded messages. |
+| `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000 AND body ~ '\S')` | Bounded messages, never blank. |
 | `notifications` | `FOREIGN KEY (event_id, user_id)` and `(event_id, actor_id) REFERENCES event_members (event_id, user_id) ON DELETE CASCADE` | Both the recipient and who joined are members. When one leaves, the notification goes too. |
 | `notifications` | `CHECK` on `kind`: a poll for `poll_opened` and `poll_closed`, an actor for `member_joined` | Each kind has what it needs and nothing else. |
 | `push_devices` | `UNIQUE (installation_id)` | A device belongs to one account at a time. |
@@ -192,6 +192,7 @@ for the queries the app and the policies run most often:
 | `poll_votes (user_id)` | Deleting the votes of an account, or of a member who leaves an event. |
 | `poll_votes (event_id)` | The cascade when an event is deleted. |
 | `messages (event_id, id)` | Loading the latest messages of an event. |
+| `messages (user_id, created_at)` | The limit of messages per minute, and the cascade when an account is deleted. |
 | `notifications (user_id, event_id)` | The notifications of a user, and the cascade when a member leaves. |
 | `notifications (event_id, actor_id)` and `(poll_id)`, where not null | The cascades when who joined leaves, or a poll is deleted. |
 | `notifications (created_at) WHERE sent_at IS NULL` | The job that sends what is pending. |
@@ -249,7 +250,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
-| `messages` | Members | Myself, as a member | — | Myself |
+| `messages` | Members | Myself, as a member, at most 20 per minute | — | Myself, as a member |
 | `notifications` | Myself | — (triggers) | Myself, `seen_at` column only | — |
 | `push_devices` | Myself | — (`register_device()`) | — (`register_device()`) | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
@@ -289,6 +290,9 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 - The `avatars` read policy casts the folder of the object name to `uuid` inside a
   `CASE`, after checking its format: PostgreSQL does not guarantee the evaluation order
   of `AND`/`OR`, and a failing cast would break every read of the bucket.
+- The chat has no closing time: members can write after the event has ended. Someone who
+  leaves can no longer read it or delete what they wrote, but their messages stay until
+  the event or their account is deleted.
 - Devices are only written by `register_device()`: a phone may still be registered by the
   previous account, and no policy could let the next one change that row.
 - The invitation functions can only be called by signed-in users, and never reveal
@@ -300,7 +304,7 @@ These tables are added to the `supabase_realtime` publication, as decided in
 [ADR-0003](adr/0003-realtime-with-postgres-changes.md): `live_locations`, `messages`,
 `event_members`, `poll_votes`, `polls` and `events`. Each one joins in the phase that
 uses it: `events`, `polls` and `poll_votes` in phase 4, `live_locations` and
-`event_members` in phase 5.
+`event_members` in phase 5, `messages` in phase 8.
 
 The app subscribes with a filter on the event it shows (`event_id`, or `id` for
 `events`), and Realtime can only filter on a column of the row itself. That is why
@@ -350,6 +354,7 @@ voted in which event.
 | `finish_notifications(done, gone_devices)` | `security definer` function, only for `service_role` | Marks notifications as sent and deletes the devices that Firebase reports as gone. |
 | `private.request_notifications_run()` | Function run by the job | If something from the last hour is waiting, calls the Edge Function `send-notifications` through `pg_net`, with the address and the secret stored in Vault. Without them it only leaves a warning. |
 | `private.delete_old_notifications()` | Function run by the job | Deletes the notifications older than 30 days and the devices that have not registered for 90. |
+| `limit_message_rate()` | Trigger on `messages` insert | Raises `PT429` (HTTP 429) when the author has written 20 messages in the last minute, in all their events. `security definer`, so it also counts those in events they have left. It takes no lock: simultaneous requests may add a few more. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
 `event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`

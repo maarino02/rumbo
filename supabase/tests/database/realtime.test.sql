@@ -8,7 +8,6 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(2);
 
--- messages, the last table of ADR-0003, joins this list in phase 8.
 select set_eq(
   $$ select schemaname || '.' || tablename from pg_catalog.pg_publication_tables
      where pubname = 'supabase_realtime' $$,
@@ -17,13 +16,14 @@ select set_eq(
     'public.polls',
     'public.poll_votes',
     'public.live_locations',
-    'public.event_members'
+    'public.event_members',
+    'public.messages'
   ],
   'Exactly the planned tables are published'
 );
 
--- A single uuid column named id. messages will be the exception, with a bigint id. A table
--- without a primary key fails too: the subquery gives NULL.
+-- A single uuid column named id. messages is the only exception: its bigint id orders the
+-- chat. A table without a primary key fails too: the subquery gives NULL.
 select is_empty(
   $$ select t.schemaname || '.' || t.tablename
      from pg_catalog.pg_publication_tables t
@@ -35,8 +35,10 @@ select is_empty(
            on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
          where i.indrelid = format('%I.%I', t.schemaname, t.tablename)::regclass
            and i.indisprimary
-       ) is distinct from array['id uuid'] $$,
-  'Every published table has a single uuid primary key named id'
+       ) is distinct from array[
+         case when t.tablename = 'messages' then 'id bigint' else 'id uuid' end
+       ] $$,
+  'Every published table has a single opaque primary key named id'
 );
 
 select * from finish();
