@@ -44,6 +44,7 @@ erDiagram
         float8 place_lat "nullable"
         float8 place_lng "nullable"
         text invite_code UK
+        timestamptz cancelled_at "NULL unless cancelled"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -107,9 +108,12 @@ erDiagram
         uuid id PK
         uuid user_id FK "recipient"
         uuid event_id FK
-        text kind "poll_opened | poll_closed | member_joined"
+        text kind "poll_*, member_joined, event_*"
         uuid poll_id FK "nullable, only for polls"
         uuid actor_id FK "nullable, who joined"
+        boolean date_changed "only for event_changed"
+        boolean place_changed "only for event_changed"
+        timestamptz event_starts_at "only for event_reminder"
         timestamptz created_at
         timestamptz claimed_at "nullable, last taken to be sent"
         timestamptz sent_at "NULL while pending"
@@ -129,14 +133,14 @@ erDiagram
 | Entity | Purpose | Design notes |
 |---|---|---|
 | `profiles` | Public data of a user. | One row per `auth.users` row, created by a trigger on sign-up. Supabase owns `auth.users`; the app never writes to it directly. |
-| `events` | A meetup. | Date and place can be empty while a poll decides them. An event without an end time (`open_ended`) still stores one, 8 hours after the start, because the location window must close; the app does not show it. `invite_code` is a random token used in the invitation link. |
+| `events` | A meetup. | Date and place can be empty while a poll decides them. An event without an end time (`open_ended`) still stores one, 8 hours after the start, because the location window must close; the app does not show it. A cancelled event (`cancelled_at`) stays visible, but cannot be edited or joined. `invite_code` is a random token used in the invitation link. |
 | `event_members` | Who belongs to an event. | The central table: being a member is what grants access to everything else in the event. Holds the role and the attendance answer. |
 | `polls` | A date or place vote. | At most one open poll of each kind per event, and only for what the event does not have yet. Closed by a job or by its organizer; the winner is copied to the event. |
 | `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. They cannot change once created: that would change the meaning of the votes. |
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
-| `notifications` | What a member has to be told: the outbox of [ADR-0005](adr/0005-push-notifications.md). | One row per recipient, written by triggers in the same transaction as the change. Only ids: the text is written when it is sent. |
+| `notifications` | What a member has to be told: the outbox of [ADR-0005](adr/0005-push-notifications.md). | One row per recipient, written by triggers in the same transaction as the change, or by a job for the reminders ([ADR-0008](adr/0008-alerts-about-an-event.md)). Only ids: the text is written when it is sent. |
 | `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); devices without push show the unseen `notifications` inside the app ([ADR-0006](adr/0006-news-without-push.md)). A device belongs to the last account that signed in on it. |
 
 ## Integrity constraints
@@ -169,7 +173,9 @@ erDiagram
 | `live_locations` | `CHECK (travel_mode IN ('walking', 'cycling', 'driving'))` | The modes the route service computes. |
 | `messages` | `CHECK (char_length(body) BETWEEN 1 AND 1000 AND body ~ '\S')` | Bounded messages, never blank. |
 | `notifications` | `FOREIGN KEY (event_id, user_id)` and `(event_id, actor_id) REFERENCES event_members (event_id, user_id) ON DELETE CASCADE` | Both the recipient and who joined are members. When one leaves, the notification goes too. |
-| `notifications` | `CHECK` on `kind`: a poll for `poll_opened` and `poll_closed`, an actor for `member_joined` | Each kind has what it needs and nothing else. |
+| `notifications` | `CHECK` on `kind`: a poll for `poll_opened` and `poll_closed`, an actor for `member_joined`, what changed for `event_changed`, a start for `event_reminder` | Each kind has what it needs and nothing else. |
+| `notifications` | Partial `UNIQUE (event_id, user_id)` for an `event_changed` not taken to be sent | A second change joins the one that is waiting. |
+| `notifications` | Partial `UNIQUE (event_id, user_id, event_starts_at)` for `event_reminder` | One reminder per member and start, however many times the job runs. |
 | `push_devices` | `UNIQUE (installation_id)` | A device belongs to one account at a time. |
 | `push_devices` | `CHECK (char_length(installation_id) BETWEEN 1 AND 200)` | Bounded, but with no fixed format: Firebase can change it. |
 | `push_devices` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
@@ -196,6 +202,7 @@ for the queries the app and the policies run most often:
 | `notifications (user_id, event_id)` | The notifications of a user, and the cascade when a member leaves. |
 | `notifications (event_id, actor_id)` and `(poll_id)`, where not null | The cascades when who joined leaves, or a poll is deleted. |
 | `notifications (created_at) WHERE sent_at IS NULL` | The job that sends what is pending. |
+| `events (starts_at) WHERE cancelled_at IS NULL` | The job that writes the reminders. |
 | `push_devices (user_id)` | Sending a notification to a user, and the cascade when an account is deleted. |
 
 ## Row-Level Security
@@ -224,7 +231,8 @@ language sql stable security definer set search_path = ''
 as $$
   select coalesce(
     (
-      select now() >= e.starts_at - interval '1 hour'
+      select e.cancelled_at is null
+        and now() >= e.starts_at - interval '1 hour'
         and now() < e.ends_at + interval '1 hour'
       from public.events e
       where e.id = eid
@@ -244,9 +252,9 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | Table | Read | Insert | Update | Delete |
 |---|---|---|---|---|
 | `profiles` | Myself, or someone I share an event with | Trigger on sign-up | Myself | Cascade from `auth.users` |
-| `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me | Organizer | Organizer |
+| `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me | Organizer, unless cancelled | Organizer, if it is over, has no other members or was cancelled 24 hours ago |
 | `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Attendees only: myself (leave) or the organizer (remove) |
-| `polls` | Members | Organizer, closing in the future, only for what the event lacks | — (closed by a function) | Organizer |
+| `polls` | Members | Organizer, closing in the future, only for what the event lacks, unless cancelled | — (closed by a function) | Organizer |
 | `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
 | `poll_votes` | Members | Myself, as a member, while the poll is open | — | Myself, while the poll is open |
 | `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
@@ -266,8 +274,10 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
   organizer to `event_members` runs.
 - `organizer_id` and `invite_code` cannot be written by the client: they are left out of
   the column privileges and come from their defaults (`auth.uid()` and
-  `new_invite_code()`).
-- The organizer cannot leave their own event: they delete it instead.
+  `new_invite_code()`). `cancelled_at` is only written by `cancel_event()`.
+- The organizer cannot leave their own event: they cancel it or delete it.
+- Deleting an event deletes its notifications, so a coming event with other members has to
+  be cancelled first: nobody is left waiting for an event that no longer exists.
 - A poll is open while `closed_at IS NULL AND closes_at > now()`: the closing time holds
   to the second even if the job that sets `closed_at` runs up to a minute later. Voting
   goes through `private.can_vote(option_id)`, which checks membership and this condition
@@ -328,8 +338,8 @@ voted in which event.
 | `private.is_event_member(eid)`, `private.is_event_organizer(eid)` | `security definer` helpers | Used by the policies (see above). |
 | `private.shares_event_with(uid)` | `security definer` helper | Whether the caller and `uid` belong to a common event. Used by the read policies of `profiles` and `avatars`. |
 | `new_invite_code()` | Column default | 12 random bytes as base64url (16 characters). |
-| `event_preview(code)` | `security definer` function | Returns title, dates, `open_ended`, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code. |
-| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`. |
+| `event_preview(code)` | `security definer` function | Returns title, dates, `open_ended`, place, organizer name and whether the caller is already a member, so a non-member can see what they are invited to. No rows for an unknown code, or for a cancelled event unless the caller is a member. |
+| `join_event(code)` | `security definer` function | Checks the code, adds the caller as `attendee` and returns the event id. Joining twice returns the id again; an unknown code raises `P0002`, and so does the one of a cancelled event for someone who is not a member. |
 | `regenerate_invite_code(eid)` | `security definer` function | Organizer only: replaces the code, so the old link stops working. Raises `P0002` whether the event does not exist or the caller is not its organizer. |
 | `set_updated_at()` | Trigger | Keeps `updated_at` current. |
 | `private.can_vote(oid)` | `security definer` helper | Whether the caller is a member of the event of the option and its poll is open. Used by the policies of `poll_votes`. |
@@ -340,7 +350,7 @@ voted in which event.
 | `private.close_expired_polls()` | Function run by the job | Closes every poll whose time is up and returns how many. |
 | `close_poll_now(pid)` | `security definer` function | "Close now" for the organizer. Raises `P0002` whether the poll does not exist or the caller is not its organizer; a closed poll is left as it is. |
 | `protect_what_polls_decide()` | Trigger on `events` update | While a poll is not closed, the event cannot get that date or place by hand (`23514`). |
-| `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Used by the policies of `live_locations`. |
+| `private.location_window_open(eid)` | `security definer` helper | Whether the location window of the event is open by the server clock (see above). Never for a cancelled event. Used by the policies of `live_locations`. |
 | `share_location(eid, lat, lng, accuracy_m, travel_mode, distance_m, eta_s)` | `security invoker` function | Inserts the caller's position in the event, or overwrites it. Raises `42501` outside the window, for non-members and for members who answered `not_going`. |
 | `mark_arrived(eid)` | `security definer` function | Sets `arrived_at` on the caller's position if it is at most 500 m away from the place of the event, in a straight line. Marking twice keeps the first time. Raises `P0002` if the caller is not sharing in that event, `42501` outside the window, and `23514` if they are too far or the event has no place on the map. |
 | `clear_arrival()` | Trigger on `live_locations` update of `lat` or `lng` | Sharing a position again undoes the arrival. |
@@ -350,6 +360,10 @@ voted in which event.
 | `notify_poll_opened()` | Trigger on `polls` insert | Tells every member of the event, whatever they answered, except who opened the poll. |
 | `notify_poll_closed()` | Trigger on `polls` update, when `closed_at` is set | Tells every member the result, except who closed the poll by hand. Without votes, only the organizer. |
 | `notify_member_joined()` | Trigger on `event_members` insert of an attendee | Tells the organizer. |
+| `cancel_event(eid)` | `security definer` function | Only for the organizer, and not once the event is over. Sets `cancelled_at`, and deletes the open polls and the positions. |
+| `notify_event_changed()` | Trigger on `events` update of the date or the place | Tells every member except who made the change, unless the event is over or a poll is closing. Deletes the reminders of another start. |
+| `notify_event_cancelled()` | Trigger on `events` update, when `cancelled_at` is set | Tells every member except the organizer, and deletes the changes and reminders of the event. |
+| `private.remind_upcoming_events()` | Function run by the job | Writes a reminder for the events that start in 50 to 60 minutes, to everyone but those who are not going. Returns how many. |
 | `claim_notifications(max_rows)` | `security definer` function, only for `service_role` | Takes the notifications that are waiting, from the last hour, and returns what is needed to write and send them, with the devices of each recipient. Runs at the same time never take the same one; what is not marked as sent can be taken again after 5 minutes. |
 | `finish_notifications(done, gone_devices)` | `security definer` function, only for `service_role` | Marks notifications as sent and deletes the devices that Firebase reports as gone. |
 | `private.request_notifications_run()` | Function run by the job | If something from the last hour is waiting, calls the Edge Function `send-notifications` through `pg_net`, with the address and the secret stored in Vault. Without them it only leaves a warning. |
@@ -357,9 +371,9 @@ voted in which event.
 | `limit_message_rate()` | Trigger on `messages` insert | Raises `PT429` (HTTP 429) when the author has written 20 messages in the last minute, in all their events. `security definer`, so it also counts those in events they have left. It takes no lock: simultaneous requests may add a few more. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
 
-`event_preview`, `join_event`, `regenerate_invite_code`, `close_poll_now`, `mark_arrived`
-and `register_device` stay in `public` on purpose: they are the API for invitations, polls,
-arrivals and devices, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
+`event_preview`, `join_event`, `regenerate_invite_code`, `cancel_event`, `close_poll_now`,
+`mark_arrived` and `register_device` stay in `public` on purpose: they are the API for
+invitations, events, polls, arrivals and devices, so signed-in users call them as RPCs. Supabase's Security Advisor flags them ("Signed-In Users Can Execute
 SECURITY DEFINER Function"), and that warning is expected: each one checks the caller
 itself. `create_poll` runs as the caller, so it is not flagged.
 
@@ -370,6 +384,7 @@ itself. `create_poll` runs as the caller, so it is not flagged.
 | Every minute (`close-expired-polls`) | Close expired polls with `private.close_expired_polls()`: pick the winning option, set `closed_at` and copy the date or the place to the event. |
 | Every day at 03:00 UTC (`purge-cron-history`) | Delete the runs older than 7 days from `cron.job_run_details`, which pg_cron never empties on its own. |
 | Every minute (`delete-expired-locations`) | Delete the positions whose location window is closed with `private.delete_expired_locations()`: exactly the negation of the window the policies check, so it also catches events whose date was moved or removed. |
+| Every minute (`remind-upcoming-events`) | Remind the events that start in an hour with `private.remind_upcoming_events()`. |
 | Every minute (`send-notifications`) | Start a run of the Edge Function with `private.request_notifications_run()`, only if something is waiting. |
 | Every day at 03:30 UTC (`delete-old-notifications`) | Delete old notifications and unused devices with `private.delete_old_notifications()`. |
 
