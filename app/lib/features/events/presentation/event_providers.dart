@@ -58,6 +58,13 @@ class EventNotifier extends LiveNotifier<Event, EventChange> {
   @override
   Future<void> reload() => _leaving ? Future.value() : super.reload();
 
+  /// Cancels the event and shows it without waiting for the notice. Throws an
+  /// `EventFailure` if it cannot.
+  Future<void> cancel() async {
+    await ref.read(eventsRepositoryProvider).cancelEvent(eventId);
+    if (ref.mounted) await reload();
+  }
+
   /// Deletes the event for everybody. Throws an `EventFailure` if it cannot.
   Future<void> delete() =>
       _leave(() => ref.read(eventsRepositoryProvider).deleteEvent(eventId));

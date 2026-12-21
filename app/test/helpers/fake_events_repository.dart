@@ -28,6 +28,7 @@ Event testEvent({
   bool openEnded = false,
   bool undated = false,
   Place? place,
+  DateTime? cancelledAt,
 }) {
   final start = undated ? null : startsAt ?? DateTime.utc(2099, 1, 15, 19);
   return Event(
@@ -42,6 +43,7 @@ Event testEvent({
               start!.add(openEnded ? openEndedLength : defaultEventLength),
     openEnded: openEnded,
     place: place,
+    cancelledAt: cancelledAt,
   );
 }
 
@@ -304,6 +306,30 @@ class FakeEventsRepository extends Fake implements EventsRepository {
       place: current.place,
     );
     return code;
+  }
+
+  /// The time of the server, which [cancelEvent] writes.
+  DateTime serverNow = DateTime.now();
+
+  @override
+  Future<void> cancelEvent(String id) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    final index = events.indexWhere((e) => e.id == id);
+    if (index == -1) throw EventFailure.notFound;
+    final current = events[index];
+    events[index] = Event(
+      id: current.id,
+      organizerId: current.organizerId,
+      title: current.title,
+      inviteCode: current.inviteCode,
+      description: current.description,
+      startsAt: current.startsAt,
+      endsAt: current.endsAt,
+      openEnded: current.openEnded,
+      place: current.place,
+      cancelledAt: serverNow,
+    );
   }
 
   /// When set, deleting the event or a member waits for it after doing it,

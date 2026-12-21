@@ -208,6 +208,20 @@ void main() {
       expect(find.text('Luis'), findsNothing);
     });
 
+    testWidgets('nor when the event is cancelled', (tester) async {
+      locations.locations['event-1'] = [luis()];
+      await open(tester);
+      expect(people(tester), hasLength(1));
+
+      events.events = [
+        testEvent(startsAt: start, place: _place, cancelledAt: now),
+      ];
+      events.emit(const EventUpdated());
+      await tester.pumpAndSettle();
+      expect(find.text(closed), findsOneWidget);
+      expect(find.text('Luis'), findsNothing);
+    });
+
     testWidgets('a longer event shows them again', (tester) async {
       locations.locations['event-1'] = [luis()];
       now = DateTime(2027, 1, 15, 23);

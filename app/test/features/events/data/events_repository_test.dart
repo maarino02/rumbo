@@ -15,7 +15,8 @@ const _url = 'http://supabase.test';
 const _eventId = 'eeeeeeee-0000-0000-0000-000000000001';
 const _eventSelect =
     'id,organizer_id,title,description,starts_at,ends_at,'
-    'open_ended,place_name,place_lat,place_lng,invite_code';
+    'open_ended,place_name,place_lat,place_lng,invite_code,'
+    'cancelled_at';
 const _eventRow = {
   'id': _eventId,
   'organizer_id': 'user-1',
@@ -370,6 +371,30 @@ void main() {
         repository.regenerateInviteCode(_eventId),
         throwsA(EventFailure.notFound),
       );
+    });
+  });
+
+  group('cancelEvent', () {
+    test('calls the database function', () async {
+      serve((request) async => http.Response('', 204, request: request));
+
+      await repository.cancelEvent(_eventId);
+
+      final request = requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/rest/v1/rpc/cancel_event');
+      expect(jsonDecode(request.body), {'eid': _eventId});
+    });
+
+    test('translates P0002 (not the organizer) into notFound', () {
+      serve(
+        (request) async => _json(request, {
+          'code': 'P0002',
+          'message': 'Event not found',
+        }, 400),
+      );
+
+      expect(repository.cancelEvent(_eventId), throwsA(EventFailure.notFound));
     });
   });
 

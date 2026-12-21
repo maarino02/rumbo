@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
@@ -21,6 +22,12 @@ class EditEventScreen extends ConsumerWidget {
     final polls = ref.watch(eventPollsProvider(eventId));
     final userId = ref.watch(currentUserProvider)?.id;
     return switch (event) {
+      AsyncValue(value: Event(isCancelled: true)) => const _Message(
+        child: Text(
+          'Esta quedada está cancelada y ya no se puede editar.',
+          textAlign: TextAlign.center,
+        ),
+      ),
       // The form waits for the polls: without them it could offer a change
       // the database would reject.
       AsyncValue(value: final event?) when event.organizerId == userId =>

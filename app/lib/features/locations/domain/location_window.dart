@@ -10,8 +10,9 @@ import 'package:rumbo/features/events/domain/event.dart';
 class LocationWindow {
   const LocationWindow({required this.opensAt, required this.closesAt});
 
-  /// `null` while the event has no date.
+  /// `null` while the event has no date, and once it is cancelled.
   static LocationWindow? of(Event event) => switch (event) {
+    Event(isCancelled: true) => null,
     Event(:final startsAt?, :final endsAt?) => LocationWindow(
       opensAt: startsAt.subtract(margin),
       closesAt: endsAt.add(margin),

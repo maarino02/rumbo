@@ -28,7 +28,8 @@ class EventsRepository {
 
   static const _eventColumns =
       'id, organizer_id, title, description, starts_at, ends_at, '
-      'open_ended, place_name, place_lat, place_lng, invite_code';
+      'open_ended, place_name, place_lat, place_lng, invite_code, '
+      'cancelled_at';
 
   /// `profile:profiles(...)` embeds the profile of each member, following the
   /// foreign key user_id -> profiles, under the key `profile`.
@@ -176,7 +177,13 @@ class EventsRepository {
     return Event.fromJson(row);
   });
 
-  /// Deletes an event, with its members. Only its organizer can.
+  /// Cancels an event: its members still see it, and are told. Only its
+  /// organizer can, and it cannot be undone.
+  Future<void> cancelEvent(String id) =>
+      _guard(() => _client.rpc<void>('cancel_event', params: {'eid': id}));
+
+  /// Deletes an event, with its members. Only its organizer can, and not
+  /// while others may be waiting for it: see [Event.canBeDeletedAt].
   Future<void> deleteEvent(String id) => _guard(() async {
     final rows = await _client
         .from('events')

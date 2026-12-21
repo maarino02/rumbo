@@ -55,7 +55,13 @@ void main() {
       ];
     });
 
-    testWidgets('the menu offers to edit and delete', (tester) async {
+    /// Without Luis, nobody else is waiting for the event.
+    void removeLuis() => events.members['event-1']!.removeLast();
+
+    testWidgets('the menu offers to edit, and to delete without attendees', (
+      tester,
+    ) async {
+      removeLuis();
       await openEvent(tester);
       await _openMenu(tester);
 
@@ -75,6 +81,7 @@ void main() {
     });
 
     testWidgets('cancelling the deletion keeps the event', (tester) async {
+      removeLuis();
       await openEvent(tester);
       await _openMenu(tester);
       await _tap(tester, 'Borrar quedada');
@@ -85,6 +92,7 @@ void main() {
     });
 
     testWidgets('deletes the event and goes home', (tester) async {
+      removeLuis();
       await openEvent(tester);
       await _openMenu(tester);
       await _tap(tester, 'Borrar quedada');
@@ -99,6 +107,7 @@ void main() {
     testWidgets('goes home even if the notices come before the answer', (
       tester,
     ) async {
+      removeLuis();
       events.deleteAnswer = Completer();
       await openEvent(tester);
       await _openMenu(tester);
@@ -121,6 +130,7 @@ void main() {
     testWidgets('a deletion whose answer is lost shows the event is gone', (
       tester,
     ) async {
+      removeLuis();
       events.deleteAnswer = Completer();
       await openEvent(tester);
       await _openMenu(tester);
@@ -135,7 +145,106 @@ void main() {
       expect(find.text(_notFound), findsOneWidget);
     });
 
+    testWidgets('with attendees it has to be cancelled first', (tester) async {
+      await openEvent(tester);
+      await _openMenu(tester);
+
+      expect(find.text('Cancelar quedada'), findsOneWidget);
+      expect(find.text('Borrar quedada'), findsNothing);
+    });
+
+    testWidgets('"Volver" does not cancel it', (tester) async {
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Cancelar quedada');
+      expect(find.text('Cancelar'), findsNothing);
+      await _tap(tester, 'Volver');
+
+      expect(events.events.single.isCancelled, isFalse);
+      expect(find.text('Cancelada'), findsNothing);
+    });
+
+    testWidgets('cancels the event and stays in it', (tester) async {
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Cancelar quedada');
+      await _tap(tester, 'Cancelar quedada');
+
+      expect(events.events.single.isCancelled, isTrue);
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+      expect(find.text('Cancelada'), findsOneWidget);
+      // Nothing to do with it until a day later.
+      expect(find.textContaining('Podrás borrarla desde el'), findsOneWidget);
+      expect(find.byTooltip('Más opciones'), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Canceladas'), findsOneWidget);
+      expect(find.text('Próximas'), findsNothing);
+    });
+
+    testWidgets('a failed cancellation is reported', (tester) async {
+      await openEvent(tester);
+      await _openMenu(tester);
+      await _tap(tester, 'Cancelar quedada');
+      events.failure = EventFailure.network;
+      await _tap(tester, 'Cancelar quedada');
+
+      expect(
+        find.text(eventFailureMessage(EventFailure.network)),
+        findsOneWidget,
+      );
+      expect(find.text('Cancelada'), findsNothing);
+    });
+
+    testWidgets('a day after cancelling it can be deleted', (tester) async {
+      events.events = [
+        testEvent(
+          cancelledAt: DateTime.now().subtract(const Duration(hours: 25)),
+        ),
+      ];
+      await openEvent(tester);
+      expect(find.textContaining('Podrás borrarla'), findsNothing);
+
+      await _openMenu(tester);
+      expect(find.text('Editar'), findsNothing);
+      expect(find.text('Cambiar enlace'), findsNothing);
+      await _tap(tester, 'Borrar quedada');
+      await _tap(tester, 'Borrar');
+      expect(events.events, isEmpty);
+    });
+
+    testWidgets('a cancelled event has nothing to propose', (tester) async {
+      events.events = [testEvent(undated: true)];
+      await openEvent(tester);
+      expect(find.text('Proponer fechas'), findsOneWidget);
+      expect(find.text('Proponer sitios'), findsOneWidget);
+
+      events
+        ..events = [testEvent(undated: true, cancelledAt: DateTime.now())]
+        ..emit(const EventUpdated());
+      await tester.pumpAndSettle();
+      expect(find.text('Proponer fechas'), findsNothing);
+      expect(find.text('Proponer sitios'), findsNothing);
+    });
+
+    testWidgets('a cancelled event cannot be edited by its address', (
+      tester,
+    ) async {
+      events.events = [testEvent(cancelledAt: DateTime.now())];
+      await pumpAppAt(
+        tester,
+        auth,
+        events: events,
+        location: '/events/event-1/edit',
+      );
+
+      expect(find.textContaining('ya no se puede editar'), findsOneWidget);
+      expect(find.byType(EventFormScreen), findsNothing);
+    });
+
     testWidgets('a failed deletion is reported', (tester) async {
+      removeLuis();
       await openEvent(tester);
       events.failure = EventFailure.network;
       await _openMenu(tester);
@@ -192,6 +301,35 @@ void main() {
       expect(find.text('Borrar quedada'), findsNothing);
       // And no button to remove other members.
       expect(find.byTooltip('Opciones de Luis'), findsNothing);
+    });
+
+    testWidgets('when it is cancelled, only the chat and who was in it stay', (
+      tester,
+    ) async {
+      await openEvent(tester);
+      expect(find.text('¿Vas?'), findsOneWidget);
+      expect(find.text('Copiar invitación'), findsOneWidget);
+      expect(find.textContaining('Podrás compartir'), findsOneWidget);
+
+      events
+        ..events = [
+          testEvent(organizerId: 'user-2', cancelledAt: DateTime.now()),
+        ]
+        ..emit(const EventUpdated());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cancelada'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('Miembros'), findsOneWidget);
+      // Only the organizer can delete it.
+      expect(find.textContaining('Podrás borrarla'), findsNothing);
+      for (final text in ['¿Vas?', 'Copiar invitación', 'Quién viene']) {
+        expect(find.text(text), findsNothing, reason: text);
+      }
+      expect(find.textContaining('Podrás compartir'), findsNothing);
+
+      await _openMenu(tester);
+      expect(find.text('Abandonar quedada'), findsOneWidget);
     });
 
     testWidgets('leaves the event and goes home', (tester) async {

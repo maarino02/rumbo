@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/core/config/web_url_provider.dart';
+import 'package:rumbo/core/now_provider.dart';
 import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
@@ -42,6 +43,14 @@ class EventDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final event = ref.watch(eventProvider(eventId));
+    // The home screen keeps its list: without this, it would still announce
+    // the event after going back.
+    ref.listen(eventProvider(eventId), (previous, next) {
+      if ((next.value?.isCancelled ?? false) &&
+          !(previous?.value?.isCancelled ?? false)) {
+        ref.invalidate(myEventsProvider);
+      }
+    });
     // A deleted event keeps its last value (see below): not for the bar.
     final shown = switch (event) {
       AsyncValue(error: EventFailure.notFound) => null,
@@ -85,10 +94,10 @@ class EventDetailScreen extends ConsumerWidget {
   }
 }
 
-enum _EventAction { edit, changeLink, delete, leave }
+enum _EventAction { edit, changeLink, cancel, delete, leave }
 
-/// The ⋮ menu of the event: edit and delete for the organizer, leave for an
-/// attendee.
+/// The ⋮ menu of the event: edit, and cancel or delete, for the organizer;
+/// leave, for an attendee. It only offers what the database would accept.
 class _EventMenu extends ConsumerWidget {
   const _EventMenu(this.event);
 
@@ -100,37 +109,41 @@ class _EventMenu extends ConsumerWidget {
     final isOrganizer = event.organizerId == userId;
     // Leaving needs the id of the user's own row, so the menu of an
     // attendee waits for the members.
-    final mine = ref
-        .watch(eventMembersProvider(event.id))
-        .value
-        ?.where((m) => m.userId == userId)
-        .firstOrNull;
-    if (!isOrganizer && mine == null) return const SizedBox.shrink();
+    final members = ref.watch(eventMembersProvider(event.id)).value;
+    final mine = members?.where((m) => m.userId == userId).firstOrNull;
+    final now = ref.watch(nowProvider);
+    // Whether it can be deleted depends on who else is in it, so this waits
+    // for the members too.
+    final canDelete =
+        members != null &&
+        event.canBeDeletedAt(now, hasAttendees: _hasAttendees(members));
+    final actions = [
+      if (isOrganizer) ...[
+        if (!event.isCancelled) ...[
+          (_EventAction.edit, 'Editar'),
+          (_EventAction.changeLink, 'Cambiar enlace'),
+        ],
+        if (canDelete)
+          (_EventAction.delete, 'Borrar quedada')
+        else if (members != null && !event.isCancelled)
+          (_EventAction.cancel, 'Cancelar quedada'),
+      ] else if (mine != null)
+        (_EventAction.leave, 'Abandonar quedada'),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
 
     return PopupMenuButton<_EventAction>(
       tooltip: 'Más opciones',
       onSelected: (action) => switch (action) {
         _EventAction.edit => context.go(AppRoutes.editEvent(event.id)),
         _EventAction.changeLink => _changeLink(context, ref),
+        _EventAction.cancel => _cancel(context, ref),
         _EventAction.delete => _delete(context, ref),
         _EventAction.leave => _leave(context, ref, mine!),
       },
       itemBuilder: (context) => [
-        if (isOrganizer) ...const [
-          PopupMenuItem(value: _EventAction.edit, child: Text('Editar')),
-          PopupMenuItem(
-            value: _EventAction.changeLink,
-            child: Text('Cambiar enlace'),
-          ),
-          PopupMenuItem(
-            value: _EventAction.delete,
-            child: Text('Borrar quedada'),
-          ),
-        ] else
-          const PopupMenuItem(
-            value: _EventAction.leave,
-            child: Text('Abandonar quedada'),
-          ),
+        for (final (action, label) in actions)
+          PopupMenuItem(value: action, child: Text(label)),
       ],
     );
   }
@@ -159,6 +172,25 @@ class _EventMenu extends ConsumerWidget {
     // waiting for the real-time notice.
     if (context.mounted) {
       unawaited(ref.read(eventProvider(event.id).notifier).reload());
+    }
+  }
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final confirmed = await confirmAction(
+      context,
+      title: '¿Cancelar la quedada?',
+      message: 'Avisaremos a todos los miembros. No se puede deshacer.',
+      confirmLabel: 'Cancelar quedada',
+      dismissLabel: 'Volver',
+    );
+    if (!confirmed || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(eventProvider(event.id).notifier).cancel();
+    } on EventFailure catch (failure) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(eventFailureMessage(failure))),
+      );
     }
   }
 
@@ -223,6 +255,40 @@ class _EventMenu extends ConsumerWidget {
   }
 }
 
+bool _hasAttendees(List<EventMember> members) =>
+    members.any((member) => member.role == MemberRole.attendee);
+
+/// Says that the event was cancelled, above everything else.
+class _CancelledBanner extends StatelessWidget {
+  const _CancelledBanner({this.deletableFrom});
+
+  /// When the user can delete it, or `null` if there is nothing to say.
+  final DateTime? deletableFrom;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: colors.errorContainer,
+      child: ListTile(
+        textColor: colors.onErrorContainer,
+        iconColor: colors.onErrorContainer,
+        leading: const Icon(Icons.event_busy),
+        title: const Text('Cancelada'),
+        subtitle: Text(
+          [
+            'El chat sigue abierto.',
+            if (deletableFrom case final date?)
+              'Podrás borrarla desde el '
+                  '${formatEventDateTime(date, DateTime.now())}.',
+          ].join(' '),
+        ),
+      ),
+    );
+  }
+}
+
 class _EventContent extends ConsumerWidget {
   const _EventContent(this.event);
 
@@ -238,9 +304,8 @@ class _EventContent extends ConsumerWidget {
     // The organizer can open a poll for what the event lacks, as the database
     // allows. Not until the polls are loaded: an open one would make the
     // database reject a second one.
-    final canPropose =
-        pollsValue != null &&
-        event.organizerId == ref.watch(currentUserProvider)?.id;
+    final isOrganizer = event.organizerId == ref.watch(currentUserProvider)?.id;
+    final canPropose = pollsValue != null && isOrganizer && !event.isCancelled;
     final proposeDates =
         canPropose &&
         event.startsAt == null &&
@@ -250,9 +315,23 @@ class _EventContent extends ConsumerWidget {
     final place = event.place;
     final placeName = place?.name;
     final description = event.description;
+    final cancelledAt = event.cancelledAt;
+    final mustWait =
+        isOrganizer &&
+        members.value != null &&
+        !event.canBeDeletedAt(
+          ref.watch(nowProvider),
+          hasAttendees: _hasAttendees(members.value!),
+        );
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
+        if (cancelledAt != null)
+          _CancelledBanner(
+            deletableFrom: mustWait
+                ? cancelledAt.add(Event.cancelledFor)
+                : null,
+          ),
         ListTile(
           leading: const Icon(Icons.event),
           title: Text(
@@ -316,12 +395,13 @@ class _EventContent extends ConsumerWidget {
           },
         ),
         const Divider(),
-        _Invite(event),
-        const Divider(),
+        // Nobody can join a cancelled event.
+        if (!event.isCancelled) ...[_Invite(event), const Divider()],
         switch (members) {
           AsyncValue(:final value?) => _Members(
             eventId: event.id,
             members: value,
+            cancelled: event.isCancelled,
           ),
           AsyncValue(hasError: true) => _LoadError(
             onRetry: () => ref.invalidate(eventMembersProvider(event.id)),
@@ -337,10 +417,17 @@ class _EventContent extends ConsumerWidget {
 }
 
 class _Members extends ConsumerWidget {
-  const _Members({required this.eventId, required this.members});
+  const _Members({
+    required this.eventId,
+    required this.members,
+    required this.cancelled,
+  });
 
   final String eventId;
   final List<EventMember> members;
+
+  /// Then nobody is coming: only who was in it.
+  final bool cancelled;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -358,33 +445,35 @@ class _Members extends ConsumerWidget {
             leading: const Icon(Icons.person),
             title: Text('Organiza ${organizer.profile.displayName}'),
           ),
-        if (mine != null) _MyAnswer(eventId: eventId, mine: mine),
+        if (mine != null && !cancelled) _MyAnswer(eventId: eventId, mine: mine),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Semantics(
             header: true,
             child: Text(
-              'Quién viene',
+              cancelled ? 'Miembros' : 'Quién viene',
               style: theme.textTheme.titleSmall?.copyWith(
                 color: theme.colorScheme.primary,
               ),
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(rsvpSummary(members)),
-        ),
+        if (!cancelled)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(rsvpSummary(members)),
+          ),
         for (final member in members)
           ListTile(
             leading: ProfileAvatar(profile: member.profile),
             title: Text(member.profile.displayName),
-            subtitle: Text(
-              [
-                if (member.role == MemberRole.organizer) 'Organizador',
-                _answerText(member.rsvp),
-              ].join(' · '),
-            ),
+            subtitle: switch ([
+              if (member.role == MemberRole.organizer) 'Organizador',
+              if (!cancelled) _answerText(member.rsvp),
+            ]) {
+              [] => null,
+              final lines => Text(lines.join(' · ')),
+            },
             // The organizer can remove attendees (never themselves).
             trailing:
                 organizer?.userId == userId &&

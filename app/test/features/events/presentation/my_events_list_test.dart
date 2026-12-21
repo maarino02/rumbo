@@ -59,6 +59,39 @@ void main() {
     expect(find.textContaining('· desde las '), findsOneWidget);
   });
 
+  testWidgets('cancelled events are apart, and marked once they are past', (
+    tester,
+  ) async {
+    final cancelledAt = DateTime.utc(2000);
+    events.events = [
+      testEvent(id: '1', title: 'Cena'),
+      testEvent(id: '2', title: 'Playa', cancelledAt: cancelledAt),
+      testEvent(
+        id: '3',
+        title: 'Cine',
+        startsAt: DateTime.utc(2000),
+        cancelledAt: cancelledAt,
+      ),
+    ];
+    await openHome(tester);
+
+    final tops = [
+      for (final text in ['Cena', 'Canceladas', 'Playa', 'Pasadas', 'Cine'])
+        tester.getTopLeft(find.text(text)).dy,
+    ];
+    expect(tops, orderedEquals([...tops]..sort()));
+    for (final title in ['Playa', 'Cine']) {
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, title),
+          matching: find.text('Cancelada'),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Cancelada'), findsNWidgets(2));
+  });
+
   testWidgets('leaves out empty sections', (tester) async {
     events.events = [testEvent()];
     await openHome(tester);

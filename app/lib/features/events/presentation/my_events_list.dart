@@ -44,12 +44,13 @@ class _Sections extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final userId = ref.watch(currentUserProvider)?.id;
     final now = DateTime.now();
-    // One list for the three sections, so they scroll together. Empty
+    // One list for all the sections, so they scroll together. Empty
     // sections are left out, header included.
     return ListView(
       children: [
         for (final (title, list) in [
           ('Próximas', events.upcoming),
+          ('Canceladas', events.cancelled),
           ('Fecha por decidir', events.undated),
           ('Pasadas', events.past),
         ])
@@ -121,7 +122,14 @@ class _EventTile extends StatelessWidget {
       ),
       isThreeLine: placeName != null,
       onTap: () => context.go(AppRoutes.event(event.id)),
-      trailing: isOrganizer
+      trailing: event.isCancelled
+          ? Text(
+              'Cancelada',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            )
+          : isOrganizer
           ? Text(
               'Organizas tú',
               style: theme.textTheme.labelMedium?.copyWith(
