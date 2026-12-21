@@ -11,6 +11,7 @@ import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
+import 'package:rumbo/features/chat/presentation/chat_screen.dart';
 import 'package:rumbo/features/events/presentation/edit_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
@@ -78,6 +79,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: 'live',
                 builder: (context, state) =>
                     LiveMapScreen(eventId: state.pathParameters['id']!),
+              ),
+              GoRoute(
+                path: 'chat',
+                builder: (context, state) =>
+                    ChatScreen(eventId: state.pathParameters['id']!),
               ),
               GoRoute(
                 path: 'polls/new',

@@ -18,14 +18,16 @@ String formatEventDates(
 }) {
   if (startsAt == null || endsAt == null) return 'Fecha por decidir';
   final start = startsAt.toLocal();
-  if (openEnded) return '${_day(start, now)} · desde las ${formatTime(start)}';
+  if (openEnded) {
+    return '${formatDay(start, now)} · desde las ${formatTime(start)}';
+  }
   final end = endsAt.toLocal();
   final sameDay =
       start.year == end.year &&
       start.month == end.month &&
       start.day == end.day;
   return sameDay
-      ? '${_day(start, now)} · ${formatTime(start)}–${formatTime(end)}'
+      ? '${formatDay(start, now)} · ${formatTime(start)}–${formatTime(end)}'
       : '${formatEventDateTime(start, now)} – ${formatEventDateTime(end, now)}';
 }
 
@@ -33,11 +35,13 @@ String formatEventDates(
 /// is added only when it is not the year of [now].
 String formatEventDateTime(DateTime dateTime, DateTime now) {
   final local = dateTime.toLocal();
-  return '${_day(local, now)}, ${formatTime(local)}';
+  return '${formatDay(local, now)}, ${formatTime(local)}';
 }
 
+/// Only the day of [date], in local time, like `vie, 15 ene`. The year is
+/// added only when it is not the year of [now].
 // The locale is explicit: the format does not depend on a global setting.
-String _day(DateTime date, DateTime now) => DateFormat(
+String formatDay(DateTime date, DateTime now) => DateFormat(
   date.year == now.toLocal().year ? 'EEE, d MMM' : 'EEE, d MMM y',
   'es',
 ).format(date);

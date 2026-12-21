@@ -12,6 +12,7 @@ import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/domain/sign_up_result.dart';
+import 'package:rumbo/features/chat/data/chat_repository.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
@@ -24,6 +25,7 @@ import 'package:rumbo/features/places/data/place_search_repository.dart';
 import 'package:rumbo/features/polls/data/polls_repository.dart';
 import 'package:rumbo/features/profile/data/profile_repository.dart';
 
+import 'fake_chat_repository.dart';
 import 'fake_device_location.dart';
 import 'fake_events_repository.dart';
 import 'fake_locations_repository.dart';
@@ -145,6 +147,7 @@ ProviderScope appWith(
   FakePlaceSearchRepository? places,
   FakePollsRepository? polls,
   FakeLocationsRepository? locations,
+  FakeChatRepository? chat,
   FakeDeviceLocation? device,
   TripStatus? tripStatus,
   FakePushMessaging? push,
@@ -173,6 +176,7 @@ ProviderScope appWith(
     locationsRepositoryProvider.overrideWithValue(
       locations ?? FakeLocationsRepository(),
     ),
+    chatRepositoryProvider.overrideWithValue(chat ?? FakeChatRepository()),
     // No test reads the GPS.
     deviceLocationProvider.overrideWithValue(device ?? FakeDeviceLocation()),
     // Nor calls native code: the tests run as if on Android.
@@ -204,6 +208,7 @@ Future<void> pumpAppAt(
   FakePlaceSearchRepository? places,
   FakePollsRepository? polls,
   FakeLocationsRepository? locations,
+  FakeChatRepository? chat,
   FakeDeviceLocation? device,
   TripStatus? tripStatus,
   FakePushMessaging? push,
@@ -221,6 +226,7 @@ Future<void> pumpAppAt(
       places: places,
       polls: polls,
       locations: locations,
+      chat: chat,
       device: device,
       tripStatus: tripStatus,
       push: push,
