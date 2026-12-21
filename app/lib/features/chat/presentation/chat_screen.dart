@@ -28,10 +28,6 @@ class ChatScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Chat')),
       body: SafeArea(
         child: switch ((event, chat)) {
-          // The errors are matched on AsyncValue and not on AsyncError: while
-          // Riverpod tries again on its own, the state is an AsyncLoading that
-          // carries the error.
-          //
           // Only the event tells: for someone who is no longer a member, the
           // chat is empty and gives no error.
           (AsyncValue(error: EventFailure.notFound), _) =>

@@ -173,11 +173,14 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   /// How many times the members were read.
   int memberFetches = 0;
 
+  /// When set, reading the members throws it, and nothing else fails.
+  EventFailure? membersFailure;
+
   @override
   Future<List<EventMember>> fetchMembers(String eventId) async {
     memberFetches++;
     await pending?.future;
-    if (failure case final failure?) throw failure;
+    if (membersFailure ?? failure case final failure?) throw failure;
     return [...?members[eventId]];
   }
 

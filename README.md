@@ -7,8 +7,9 @@ Meetups with friends and live arrival tracking, with privacy by design. One Flut
 codebase for Android, iOS and the web, backed by Supabase.
 
 > **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
-> profile), 3 (events and invitations), 4 (polls), 5 (on my way), 6 (notifications) and 7
-> (Live Activity) are complete; next is phase 8 (chat). See the [roadmap](#roadmap).
+> profile), 3 (events and invitations), 4 (polls), 5 (on my way), 6 (notifications), 7
+> (Live Activity) and 8 (chat) are complete; next is phase 9 (release). See the
+> [roadmap](#roadmap).
 > The Live Activity is built in CI but has not been tried on an iPhone yet.
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
@@ -58,7 +59,7 @@ only the last position is stored and it is deleted automatically when the event 
   window computed with the server clock, last position only, automatic deletion
 - Notifications when a poll opens or closes and when someone joins an event, on every
   device: push on Android and the web, inside the app where there is no push
-- A simple chat per event
+- A simple chat per event, in real time, for its members only
 - Your own trip outside the app while you share it, with the arrival time and the distance
   left: a Live Activity on iOS and a persistent notification on Android
 - A Python simulator that moves fake users on the map to test real-time updates
@@ -90,7 +91,7 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 6 - Notifications:** push on Android and web, in-app news on iOS
 - [x] **Phase 7 - Live Activity:** background sharing, iOS Live Activity and persistent Android
   notification
-- [ ] **Phase 8 - Chat:** real-time messages per event
+- [x] **Phase 8 - Chat:** real-time messages per event
 - [ ] **Phase 9 - Release:** landing page, screenshots, demo video and APK
 
 ## Getting started

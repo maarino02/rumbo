@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rumbo/app/app.dart';
+import 'package:rumbo/app/retry.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/core/presentation/map/osm_map_layers.dart';
@@ -156,6 +157,7 @@ ProviderScope appWith(
   FakeNotificationsRepository? notifications,
   List<Override> overrides = const [],
 }) => ProviderScope(
+  retry: retryNetworkFailures,
   overrides: [
     authRepositoryProvider.overrideWithValue(repository),
     profileRepositoryProvider.overrideWithValue(

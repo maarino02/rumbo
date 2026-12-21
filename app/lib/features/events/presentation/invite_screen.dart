@@ -122,7 +122,7 @@ class _Preview extends ConsumerWidget {
     return switch (ref.watch(invitePreviewProvider(code))) {
       AsyncData(value: null) => const _InvalidLink(),
       AsyncData(:final value?) => _EventCard(code: code, preview: value),
-      AsyncError(:final error) => Column(
+      AsyncValue(hasError: true, :final error) => Column(
         children: [
           Text(
             error is EventFailure

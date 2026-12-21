@@ -27,7 +27,7 @@ class MyEventsList extends ConsumerWidget {
             ? const _NoEvents()
             : _Sections(groupMyEvents(value, DateTime.now())),
       ),
-      AsyncError() => _LoadError(
+      AsyncValue(hasError: true) => _LoadError(
         onRetry: () => ref.invalidate(myEventsProvider),
       ),
       _ => const Center(child: CircularProgressIndicator()),
