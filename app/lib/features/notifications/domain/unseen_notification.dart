@@ -4,17 +4,19 @@ import 'package:rumbo/features/polls/domain/poll_kind.dart';
 enum NotificationKind {
   pollOpened('poll_opened'),
   pollClosed('poll_closed'),
-  memberJoined('member_joined');
+  memberJoined('member_joined'),
+  eventChanged('event_changed'),
+  eventCancelled('event_cancelled'),
+  eventReminder('event_reminder');
 
   const NotificationKind(this.dbValue);
 
   final String dbValue;
 
-  /// Throws a [FormatException] for a value the app does not know.
-  static NotificationKind fromDb(String value) => values.firstWhere(
-    (kind) => kind.dbValue == value,
-    orElse: () => throw FormatException('Unknown notification kind: $value'),
-  );
+  /// `null` for a value the app does not know: a kind added after this
+  /// version.
+  static NotificationKind? fromDb(String value) =>
+      values.where((kind) => kind.dbValue == value).firstOrNull;
 }
 
 /// A notification the user has not seen yet, with what its text needs. It is
@@ -31,6 +33,9 @@ class UnseenNotification {
     this.pollClosed = false,
     this.hasWinner = false,
     this.actorName,
+    this.dateChanged = false,
+    this.placeChanged = false,
+    this.eventStartsAt,
   });
 
   final String id;
@@ -47,7 +52,19 @@ class UnseenNotification {
   /// Who joined, for [NotificationKind.memberJoined].
   final String? actorName;
 
-  /// "Vote" for a poll that is already closed: telling it would only send the
-  /// user to a vote they can no longer take part in.
-  bool get isOutdated => kind == NotificationKind.pollOpened && pollClosed;
+  /// Only for [NotificationKind.eventChanged]: one of them, or both.
+  final bool dateChanged;
+  final bool placeChanged;
+
+  /// The start that a [NotificationKind.eventReminder] is about.
+  final DateTime? eventStartsAt;
+
+  /// Whether telling it no longer helps: "vote" in a poll that is already
+  /// closed, or "starts soon" for an event that has started.
+  bool isOutdatedAt(DateTime now) => switch (kind) {
+    NotificationKind.pollOpened => pollClosed,
+    NotificationKind.eventReminder =>
+      eventStartsAt != null && !eventStartsAt!.isAfter(now),
+    _ => false,
+  };
 }

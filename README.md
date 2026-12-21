@@ -44,6 +44,8 @@ only the last position is stored and it is deleted automatically when the event 
     devices without push
   - [ADR-0007](docs/adr/0007-trip-outside-the-app.md): Share in the background and show
     the trip outside the app
+  - [ADR-0008](docs/adr/0008-alerts-about-an-event.md): Tell the members when an event
+    changes, is cancelled or is about to start
 - [Install on an iPhone](docs/ios-install.md): build and sign the iOS app with a free
   Apple Account
 

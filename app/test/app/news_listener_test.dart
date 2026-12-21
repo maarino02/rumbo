@@ -16,6 +16,7 @@ UnseenNotification _news(
   String eventTitle = 'Cena',
   NotificationKind kind = NotificationKind.memberJoined,
   bool pollClosed = false,
+  DateTime? eventStartsAt,
   Duration age = const Duration(hours: 1),
 }) => UnseenNotification(
   id: id,
@@ -24,6 +25,7 @@ UnseenNotification _news(
   kind: kind,
   createdAt: _now.subtract(age),
   pollClosed: pollClosed,
+  eventStartsAt: eventStartsAt,
   actorName: 'Luis',
 );
 
@@ -144,6 +146,19 @@ void main() {
 
     expect(find.byType(SnackBar), findsNothing);
     expect(notifications.marked, contains('seen n-1,n-2'));
+  });
+
+  testWidgets('leaves out the reminder of an event that has started', (
+    tester,
+  ) async {
+    notifications.unseen = [
+      _news('n-1', kind: NotificationKind.eventReminder, eventStartsAt: _now),
+      _news('n-2', kind: NotificationKind.eventCancelled),
+    ];
+    await open(tester);
+
+    expect(find.text('Cena: Se ha cancelado'), findsOneWidget);
+    expect(notifications.marked, ['seen n-1,n-2']);
   });
 
   testWidgets('only the last week', (tester) async {

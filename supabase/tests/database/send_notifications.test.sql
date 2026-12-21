@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(20);
 
 -- Setup (as postgres) ---------------------------------------------------------------------
 
@@ -70,7 +70,7 @@ select results_eq(
   $$ values
        ('cccccccc-0000-0000-0000-000000000001'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'member_joined', null::text,
-         false, 'Luis', array['ana-browser', 'ana-phone']) $$,
+         false, 'Luis', false, false, null::integer, array['ana-browser', 'ana-phone']) $$,
   'The oldest one comes first, with who joined and every device of the recipient'
 );
 
@@ -79,10 +79,10 @@ select results_eq(
   $$ values
        ('cccccccc-0000-0000-0000-000000000002'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'poll_closed', 'place',
-         true, null::text, array['luis-phone']),
+         true, null::text, false, false, null::integer, array['luis-phone']),
        ('cccccccc-0000-0000-0000-000000000003'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'poll_opened', 'date',
-         false, null::text, array[]::text[]) $$,
+         false, null::text, false, false, null::integer, array[]::text[]) $$,
   'Then the rest, without the one already taken or the one that is an hour old'
 );
 
@@ -162,6 +162,46 @@ select is(
    where installation_id in ('ana-phone', 'luis-phone')),
   2,
   'And deletes no device'
+);
+
+-- Alerts about the event ------------------------------------------------------------------
+
+delete from public.notifications;
+insert into public.notifications
+  (id, user_id, event_id, kind, date_changed, place_changed, event_starts_at, created_at)
+values
+  ('cccccccc-0000-0000-0000-000000000005', '22222222-2222-2222-2222-222222222222',
+    'eeeeeeee-0000-0000-0000-000000000001', 'event_changed', true, false, null,
+    now() - interval '4 minutes'),
+  ('cccccccc-0000-0000-0000-000000000006', '44444444-4444-4444-4444-444444444444',
+    'eeeeeeee-0000-0000-0000-000000000001', 'event_changed', false, true, null,
+    now() - interval '3 minutes'),
+  ('cccccccc-0000-0000-0000-000000000007', '22222222-2222-2222-2222-222222222222',
+    'eeeeeeee-0000-0000-0000-000000000001', 'event_reminder', false, false,
+    now() + interval '30.5 seconds', now() - interval '2 minutes'),
+  -- The event has just started.
+  ('cccccccc-0000-0000-0000-000000000008', '44444444-4444-4444-4444-444444444444',
+    'eeeeeeee-0000-0000-0000-000000000001', 'event_reminder', false, false,
+    now(), now() - interval '1 minute');
+set local role service_role;
+
+select results_eq(
+  $$ select id, kind, date_changed, place_changed, expires_in_s
+     from public.claim_notifications() $$,
+  $$ values
+       ('cccccccc-0000-0000-0000-000000000005'::uuid, 'event_changed', true, false,
+         null::integer),
+       ('cccccccc-0000-0000-0000-000000000006'::uuid, 'event_changed', false, true, null),
+       ('cccccccc-0000-0000-0000-000000000007'::uuid, 'event_reminder', false, false, 30) $$,
+  'It says what changed and how long a reminder is useful'
+);
+
+reset role;
+
+select is(
+  (select claimed_at from public.notifications
+   where id = 'cccccccc-0000-0000-0000-000000000008'),
+  null, 'A reminder of an event that has started is not taken'
 );
 
 -- Privileges ------------------------------------------------------------------------------

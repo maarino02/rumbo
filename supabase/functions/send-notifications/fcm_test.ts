@@ -7,6 +7,7 @@ const PUSH: Push = {
   title: "Cena",
   body: "Vota la fecha",
   link: "https://rumbo.test/events/e1",
+  expiresInS: null,
 };
 
 function send(answer: () => Promise<Response>, token = () => Promise.resolve("token")) {
@@ -65,6 +66,14 @@ Deno.test("builds a message that expires and replaces a repeated one", () => {
       fcm_options: { link: "https://rumbo.test/events/e1" },
     },
   });
+});
+
+Deno.test("expires earlier when it is of no use after a while", () => {
+  for (const [expiresInS, seconds] of [[1500, 1500], [0, 0], [7200, 3600]]) {
+    const message = buildMessage("device", { ...PUSH, expiresInS });
+    assertEquals(message.android.ttl, `${seconds}s`);
+    assertEquals(message.webpush.headers.TTL, `${seconds}`);
+  }
 });
 
 Deno.test("leaves the link out when there is none", () => {

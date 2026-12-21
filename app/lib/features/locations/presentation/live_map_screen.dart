@@ -44,6 +44,7 @@ class LiveMapScreen extends ConsumerWidget {
             // the notice of a deletion may get lost: this screen does not
             // wait for it.
             switch (LocationWindow.of(event)) {
+              _ when event.isCancelled => const _Closed(),
               final window? when window.isOverAt(now) => const _Closed(),
               final window => _LiveMap(
                 place: event.place,

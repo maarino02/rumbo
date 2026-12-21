@@ -63,14 +63,16 @@ class _NewsListenerState extends ConsumerState<NewsListener> {
     _checking = true;
     try {
       final repository = ref.read(notificationsRepositoryProvider);
-      final since = ref.read(clockProvider)().subtract(NewsListener.maxAge);
+      final now = ref.read(clockProvider)();
+      final since = now.subtract(NewsListener.maxAge);
       final unseen = await repository.fetchUnseen(since: since);
       if (!mounted || unseen.isEmpty) return;
       final onScreen = _eventOnScreen();
       final news = [
         for (final notification in unseen)
           // The screen of an event already shows what changed in it.
-          if (!notification.isOutdated && notification.eventId != onScreen)
+          if (!notification.isOutdatedAt(now) &&
+              notification.eventId != onScreen)
             notification,
       ];
       // All of them, also the ones left out: they need not be told again.
@@ -157,6 +159,9 @@ class _NewsSheet extends StatelessWidget {
     NotificationKind.memberJoined => Icons.person_add_alt,
     NotificationKind.pollOpened ||
     NotificationKind.pollClosed => Icons.how_to_vote_outlined,
+    NotificationKind.eventChanged => Icons.edit_calendar_outlined,
+    NotificationKind.eventCancelled => Icons.event_busy,
+    NotificationKind.eventReminder => Icons.alarm,
   };
 
   @override

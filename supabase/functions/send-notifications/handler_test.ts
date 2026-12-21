@@ -14,6 +14,9 @@ function notification(id: string, devices: string[]): ClaimedNotification {
     poll_kind: "date",
     has_winner: false,
     actor_name: null,
+    date_changed: false,
+    place_changed: false,
+    expires_in_s: null,
     devices,
   };
 }
@@ -96,8 +99,21 @@ Deno.test("sends each notification to every device of its recipient", async () =
     title: "Cena",
     body: "Vota la fecha",
     link: "https://rumbo.test/events/e1",
+    expiresInS: null,
   });
   assertEquals(calls.finish, [{ done: ["n1", "n2"], goneDevices: [] }]);
+});
+
+Deno.test("a reminder expires when the event starts", async () => {
+  const reminder: ClaimedNotification = {
+    ...notification("n1", ["phone"]),
+    kind: "event_reminder",
+    poll_kind: null,
+    expires_in_s: 3000,
+  };
+  const { services, calls } = fakeServices({ waiting: [reminder] });
+  await handleSendNotifications(post(), services, CONFIG);
+  assertEquals(calls.send[0].push.expiresInS, 3000);
 });
 
 Deno.test("has no link without an https address", async () => {

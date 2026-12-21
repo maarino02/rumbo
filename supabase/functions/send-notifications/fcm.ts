@@ -9,6 +9,8 @@ export interface Push {
   body: string;
   // Page to open on the web. FCM only takes https, so there is none when testing locally.
   link: string | null;
+  // Seconds until it is of no use, or null if the usual limit is enough.
+  expiresInS: number | null;
 }
 
 // gone: the installation no longer exists and its row can be deleted.
@@ -57,6 +59,7 @@ export async function sendPush(
 }
 
 export function buildMessage(installationId: string, push: Push) {
+  const timeToLive = Math.min(push.expiresInS ?? TIME_TO_LIVE_S, TIME_TO_LIVE_S);
   return {
     fid: installationId,
     notification: { title: push.title, body: push.body },
@@ -64,11 +67,11 @@ export function buildMessage(installationId: string, push: Push) {
     data: { event_id: push.eventId },
     android: {
       priority: "HIGH",
-      ttl: `${TIME_TO_LIVE_S}s`,
+      ttl: `${timeToLive}s`,
       notification: { tag: push.id },
     },
     webpush: {
-      headers: { TTL: `${TIME_TO_LIVE_S}` },
+      headers: { TTL: `${timeToLive}` },
       notification: { tag: push.id },
       ...(push.link === null ? {} : { fcm_options: { link: push.link } }),
     },

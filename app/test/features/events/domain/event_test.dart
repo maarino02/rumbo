@@ -23,6 +23,44 @@ Map<String, dynamic> _rowWith(Map<String, Object?> changes) => {
 };
 
 void main() {
+  test('reads when it was cancelled', () {
+    expect(Event.fromJson(_row).isCancelled, isFalse);
+    final event = Event.fromJson(
+      _rowWith({'cancelled_at': '2027-01-14T10:00:00+00:00'}),
+    );
+    expect(event.isCancelled, isTrue);
+    expect(event.cancelledAt, DateTime.utc(2027, 1, 14, 10));
+    expect(event, isNot(Event.fromJson(_row)));
+  });
+
+  group('can be deleted, as the database allows,', () {
+    // It goes from the 15th at 19:00 to the 16th at 3:00.
+    final event = Event.fromJson(_row);
+    final cancelled = Event.fromJson(
+      _rowWith({'cancelled_at': '2027-01-10T10:00:00+00:00'}),
+    );
+    final before = DateTime.utc(2027, 1, 9);
+
+    test('without other members', () {
+      expect(event.canBeDeletedAt(before, hasAttendees: false), isTrue);
+      expect(event.canBeDeletedAt(before, hasAttendees: true), isFalse);
+    });
+
+    test('once it is over', () {
+      final end = DateTime.utc(2027, 1, 16, 3);
+      final justBefore = end.subtract(const Duration(seconds: 1));
+      expect(event.canBeDeletedAt(justBefore, hasAttendees: true), isFalse);
+      expect(event.canBeDeletedAt(end, hasAttendees: true), isTrue);
+    });
+
+    test('a day after cancelling it', () {
+      final aDayLater = DateTime.utc(2027, 1, 11, 10);
+      final justBefore = aDayLater.subtract(const Duration(seconds: 1));
+      expect(cancelled.canBeDeletedAt(justBefore, hasAttendees: true), isFalse);
+      expect(cancelled.canBeDeletedAt(aDayLater, hasAttendees: true), isTrue);
+    });
+  });
+
   test('reads a full row as PostgREST returns it', () {
     expect(
       Event.fromJson(_row),

@@ -86,7 +86,8 @@ class _NotificationsSwitchState extends ConsumerState<NotificationsSwitch> {
                   ? notificationsBlockedMessage(
                       canOpenSettings: openSettings != null,
                     )
-                  : 'Votaciones y gente que se une a tus quedadas',
+                  : 'Cambios, recordatorios, votaciones y gente que se une a tus '
+                        'quedadas',
             ),
             value: _changingTo ?? status == NotificationsStatus.on,
             // It also works when blocked: the system may ask again.

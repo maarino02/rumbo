@@ -11,6 +11,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 final _now = DateTime.utc(2027, 1, 15, 19);
 
+/// The columns that only the alerts about an event fill in.
+const _noChange = {
+  'date_changed': false,
+  'place_changed': false,
+  'event_starts_at': null,
+};
+
 http.Response _json(http.Request request, Object? body, [int status = 200]) =>
     http.Response(
       jsonEncode(body),
@@ -42,6 +49,7 @@ void main() {
     final rows = [
       {
         'id': 'n-1',
+        ..._noChange,
         'event_id': 'event-1',
         'kind': 'member_joined',
         'actor_id': 'user-2',
@@ -50,6 +58,7 @@ void main() {
       },
       {
         'id': 'n-2',
+        ..._noChange,
         'event_id': 'event-1',
         'kind': 'poll_closed',
         'actor_id': null,
@@ -62,6 +71,7 @@ void main() {
       },
       {
         'id': 'n-3',
+        ..._noChange,
         'event_id': 'event-gone',
         'kind': 'poll_opened',
         'actor_id': null,
@@ -123,11 +133,57 @@ void main() {
       expect(requests, hasLength(1));
     });
 
-    test('a kind the app does not know is unknown', () async {
+    test('a kind the app does not know does not hide the others', () async {
       serve(
         (request) async => request.url.path == '/rest/v1/notifications'
             ? _json(request, [
-                {...rows.first, 'kind': 'chat_message'},
+                {...rows.first, 'id': 'n-0', 'kind': 'added_later'},
+                rows.first,
+              ])
+            : server(request),
+      );
+
+      final unseen = await repository.fetchUnseen(since: _now);
+      expect(unseen.map((n) => n.id), ['n-1']);
+    });
+
+    test('reads what changed and the start of a reminder', () async {
+      serve(
+        (request) async => request.url.path == '/rest/v1/notifications'
+            ? _json(request, [
+                {
+                  ...rows.first,
+                  'kind': 'event_changed',
+                  'actor_id': null,
+                  'date_changed': true,
+                },
+                {
+                  ...rows.first,
+                  'kind': 'event_reminder',
+                  'actor_id': null,
+                  'event_starts_at': '2027-01-15T20:00:00+00:00',
+                },
+              ])
+            : server(request),
+      );
+
+      final [changed, reminder] = await repository.fetchUnseen(since: _now);
+      expect(
+        requests.first.url.queryParameters['select'],
+        contains('date_changed,place_changed,event_starts_at'),
+      );
+      expect(changed.kind, NotificationKind.eventChanged);
+      expect((changed.dateChanged, changed.placeChanged), (true, false));
+      expect(changed.eventStartsAt, isNull);
+      expect(reminder.kind, NotificationKind.eventReminder);
+      expect(reminder.eventStartsAt, DateTime.utc(2027, 1, 15, 20));
+    });
+
+    test('a row it cannot read is unknown', () async {
+      serve(
+        (request) async => request.url.path == '/rest/v1/notifications'
+            ? _json(request, [
+                {...rows.first, 'created_at': 'yesterday'},
               ])
             : server(request),
       );

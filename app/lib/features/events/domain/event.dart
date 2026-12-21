@@ -14,6 +14,7 @@ class Event {
     this.endsAt,
     this.openEnded = false,
     this.place,
+    this.cancelledAt,
   }) : assert(
          (startsAt == null) == (endsAt == null),
          'Start and end go together',
@@ -39,6 +40,7 @@ class Event {
       place: placeName == null && latitude == null
           ? null
           : Place(name: placeName, latitude: latitude, longitude: longitude),
+      cancelledAt: _parseDate(json['cancelled_at']),
     );
   }
 
@@ -60,6 +62,25 @@ class Event {
   final bool openEnded;
   final Place? place;
 
+  /// When the organizer cancelled it, by the clock of the server. Its members
+  /// still see it, but only the chat goes on.
+  final DateTime? cancelledAt;
+
+  /// How long a cancelled event stays before its organizer can delete it, so
+  /// that every member has time to find out.
+  static const cancelledFor = Duration(hours: 24);
+
+  bool get isCancelled => cancelledAt != null;
+
+  bool isOverAt(DateTime now) => endsAt != null && !endsAt!.isAfter(now);
+
+  /// Whether the organizer can delete it, as the policy of the database: only
+  /// what nobody is waiting for. If not, it has to be cancelled first.
+  bool canBeDeletedAt(DateTime now, {required bool hasAttendees}) =>
+      !hasAttendees ||
+      isOverAt(now) ||
+      (cancelledAt != null && !cancelledAt!.add(cancelledFor).isAfter(now));
+
   /// `timestamptz` values arrive as ISO 8601 with an offset, so the result is
   /// a UTC DateTime.
   static DateTime? _parseDate(Object? value) =>
@@ -76,7 +97,8 @@ class Event {
       other.startsAt == startsAt &&
       other.endsAt == endsAt &&
       other.openEnded == openEnded &&
-      other.place == place;
+      other.place == place &&
+      other.cancelledAt == cancelledAt;
 
   @override
   int get hashCode => Object.hash(
@@ -89,10 +111,12 @@ class Event {
     endsAt,
     openEnded,
     place,
+    cancelledAt,
   );
 
   @override
   String toString() =>
       'Event(id: $id, title: $title, startsAt: $startsAt, endsAt: $endsAt, '
-      'openEnded: $openEnded, place: $place)';
+      'openEnded: $openEnded, place: $place, '
+      'cancelledAt: $cancelledAt)';
 }

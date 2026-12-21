@@ -9,6 +9,9 @@ UnseenNotification _of(
   bool closed = false,
   bool hasWinner = false,
   String? actorName,
+  bool dateChanged = false,
+  bool placeChanged = false,
+  DateTime? eventStartsAt,
 }) => UnseenNotification(
   id: 'n-1',
   eventId: 'event-1',
@@ -19,6 +22,9 @@ UnseenNotification _of(
   pollClosed: closed,
   hasWinner: hasWinner,
   actorName: actorName,
+  dateChanged: dateChanged,
+  placeChanged: placeChanged,
+  eventStartsAt: eventStartsAt,
 );
 
 void main() {
@@ -56,11 +62,54 @@ void main() {
       ),
       'La votación de la fecha ha terminado sin votos',
     );
+    expect(
+      notificationText(_of(NotificationKind.eventChanged, dateChanged: true)),
+      'Ha cambiado la fecha o la hora',
+    );
+    expect(
+      notificationText(_of(NotificationKind.eventChanged, placeChanged: true)),
+      'Ha cambiado el sitio',
+    );
+    expect(
+      notificationText(
+        _of(
+          NotificationKind.eventChanged,
+          dateChanged: true,
+          placeChanged: true,
+        ),
+      ),
+      'Han cambiado la fecha y el sitio',
+    );
+    expect(
+      notificationText(_of(NotificationKind.eventCancelled)),
+      'Se ha cancelado',
+    );
+    expect(
+      notificationText(_of(NotificationKind.eventReminder)),
+      'Empieza pronto. Ya puedes compartir tu ubicación',
+    );
   });
 
-  test('only an open poll that is already closed is outdated', () {
-    expect(_of(NotificationKind.pollOpened, closed: true).isOutdated, isTrue);
-    expect(_of(NotificationKind.pollOpened).isOutdated, isFalse);
-    expect(_of(NotificationKind.pollClosed, closed: true).isOutdated, isFalse);
+  test('what no longer helps is outdated', () {
+    final now = DateTime.utc(2027, 1, 15, 20);
+    bool outdated(UnseenNotification n) => n.isOutdatedAt(now);
+
+    expect(outdated(_of(NotificationKind.pollOpened)), isFalse);
+    expect(outdated(_of(NotificationKind.pollOpened, closed: true)), isTrue);
+    expect(outdated(_of(NotificationKind.pollClosed, closed: true)), isFalse);
+    expect(outdated(_of(NotificationKind.eventCancelled)), isFalse);
+    expect(
+      outdated(
+        _of(
+          NotificationKind.eventReminder,
+          eventStartsAt: now.add(const Duration(minutes: 1)),
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      outdated(_of(NotificationKind.eventReminder, eventStartsAt: now)),
+      isTrue,
+    );
   });
 }
