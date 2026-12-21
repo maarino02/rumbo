@@ -7,8 +7,9 @@ Meetups with friends and live arrival tracking, with privacy by design. One Flut
 codebase for Android, iOS and the web, backed by Supabase.
 
 > **Status:** in development. Phases 0 (design), 1 (skeleton and CI), 2 (accounts and
-> profile), 3 (events and invitations), 4 (polls), 5 (on my way) and 6 (notifications) are
-> complete; next is phase 7 (Live Activity). See the [roadmap](#roadmap).
+> profile), 3 (events and invitations), 4 (polls), 5 (on my way), 6 (notifications) and 7
+> (Live Activity) are complete; next is phase 8 (chat). See the [roadmap](#roadmap).
+> The Live Activity is built in CI but has not been tried on an iPhone yet.
 > The web version is published at **https://maarino02.github.io/rumbo/**.
 
 ## Overview
@@ -40,6 +41,10 @@ only the last position is stored and it is deleted automatically when the event 
     Firebase Cloud Messaging
   - [ADR-0006](docs/adr/0006-news-without-push.md): Show what is new inside the app on
     devices without push
+  - [ADR-0007](docs/adr/0007-trip-outside-the-app.md): Share in the background and show
+    the trip outside the app
+- [Install on an iPhone](docs/ios-install.md): build and sign the iOS app with a free
+  Apple Account
 
 ## Planned features
 
@@ -54,8 +59,8 @@ only the last position is stored and it is deleted automatically when the event 
 - Notifications when a poll opens or closes and when someone joins an event, on every
   device: push on Android and the web, inside the app where there is no push
 - A simple chat per event
-- iOS Live Activity ("Ana arrives in 4 min") and an equivalent persistent notification
-  on Android
+- Your own trip outside the app while you share it, with the arrival time and the distance
+  left: a Live Activity on iOS and a persistent notification on Android
 - A Python simulator that moves fake users on the map to test real-time updates
 
 ## Tech stack
@@ -83,7 +88,8 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 4 - Polls:** date and place polls with automatic closing
 - [x] **Phase 5 - On my way:** live location, real-time map, ETA and automatic deletion
 - [x] **Phase 6 - Notifications:** push on Android and web, in-app news on iOS
-- [ ] **Phase 7 - Live Activity:** iOS Live Activity and persistent Android notification
+- [x] **Phase 7 - Live Activity:** background sharing, iOS Live Activity and persistent Android
+  notification
 - [ ] **Phase 8 - Chat:** real-time messages per event
 - [ ] **Phase 9 - Release:** landing page, screenshots, demo video and APK
 
@@ -101,8 +107,8 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - For the Edge Functions checks: [Deno](https://deno.com/) 2.9 (`winget install DenoLand.Deno`
   on Windows). Serving the function locally does not need it: the Supabase CLI runs it in
   a container.
-- iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI; a guide to
-  install the app on an iPhone will be added in phase 7.
+- iOS builds need a Mac with Xcode. Every pull request is built for iOS in CI. To install
+  the app on an iPhone, see the [guide](docs/ios-install.md).
 
 ### Run the backend
 
@@ -253,7 +259,8 @@ GitHub Actions runs on every pull request and on `main`:
 
 - **Analyze and format** and **Test** (Ubuntu)
 - **Build Android APK**, available as a download from the run for 7 days (Ubuntu)
-- **Build web** (Ubuntu) and **Build iOS** without code signing (macOS)
+- **Build web** (Ubuntu) and **Build iOS** without code signing, checking that the
+  Live Activity is inside the app (macOS)
 - **Database tests**: applies the migrations to a local PostgreSQL, lints the schema and
   runs the pgTAP tests of the Row-Level Security policies (Ubuntu)
 - **Edge Function**: formats, lints, type-checks and tests every Edge Function with Deno,

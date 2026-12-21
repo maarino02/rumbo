@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-01
 - Changed by: [ADR-0006](0006-news-without-push.md) (notifications on iOS)
+  and [ADR-0007](0007-trip-outside-the-app.md) (what the Live Activity shows)
 
 ## Context
 
@@ -28,8 +29,7 @@ limits documented by Apple:
   Associated Domains (universal links). Background Modes and App Groups are available.
 
 Several planned features depend on these limits: notifications, the invitation and magic
-links, sign-in options and the Live Activity that shows "Ana arrives in 4 min" on the
-lock screen.
+links, sign-in options and the Live Activity that shows the trip on the lock screen.
 
 ## Decision
 
@@ -53,7 +53,8 @@ required:
   stays running in the background because it receives location updates (Background
   Modes: location), and it updates the Live Activity from there with the latest distance
   and arrival time. The Live Activity ends when the attendee stops sharing or the window
-  closes.
+  closes. It shows the trip of the user and not of the others: without push, nothing about
+  them can arrive when the app is not running ([ADR-0007](0007-trip-outside-the-app.md)).
 - **Expiry.** The installation guide explains how to reinstall after seven days, and the
   demo video is recorded in a single session.
 
@@ -115,7 +116,7 @@ to share the position.
 - The app checks for new events and closed polls every time it comes to the foreground,
   so nothing is missed, only delayed.
 - The Live Activity shows the time of its last update and the arrival time as a target
-  time ("arrives at 21:04") as well as a countdown, so a delayed update is still useful.
+  time ("arrives at 21:04") and not as a countdown, so a delayed update is still useful.
   The map inside the app remains the source of truth.
 - The location window (the event length plus two hours) is shorter than the maximum
   duration of a Live Activity for normal meetups, and the Live Activity is ended
