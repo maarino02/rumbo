@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:mocktail/mocktail.dart';
@@ -7,6 +8,7 @@ import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
+import 'package:rumbo/features/locations/domain/travel_mode.dart';
 
 class _MockGeolocator extends Mock implements GeolocatorPlatform {}
 
@@ -140,7 +142,7 @@ void main() {
       serve(Stream.value(_position(40.5)));
 
       expect(
-        device.positions(),
+        device.positions(travelMode: TravelMode.walking),
         emits(
           const DevicePosition(latitude: 40.5, longitude: -3, accuracyM: 8),
         ),
@@ -157,7 +159,10 @@ void main() {
       ]) {
         serve(Stream.error(error));
 
-        await expectLater(device.positions(), emitsError(failure));
+        await expectLater(
+          device.positions(travelMode: TravelMode.walking),
+          emitsError(failure),
+        );
       }
     });
 
@@ -172,7 +177,7 @@ void main() {
       );
 
       expect(
-        device.positions(),
+        device.positions(travelMode: TravelMode.walking),
         emitsInOrder([
           const DevicePosition(latitude: 40.5, longitude: -3, accuracyM: 8),
         ]),
@@ -191,15 +196,15 @@ void main() {
       );
 
       expect(
-        await device.positions().first,
+        await device.positions(travelMode: TravelMode.walking).first,
         const DevicePosition(latitude: 40.5, longitude: -3, accuracyM: 8),
       );
-      expect(asked.first, isNot(isA<AndroidSettings>()));
+      expect((asked.first! as AndroidSettings).forceLocationManager, isFalse);
       expect((asked.last! as AndroidSettings).forceLocationManager, isTrue);
       expect(asked, hasLength(2));
 
       // Not offered again: the next stream is without Google from the start.
-      await device.positions().first;
+      await device.positions(travelMode: TravelMode.walking).first;
       expect((asked.last! as AndroidSettings).forceLocationManager, isTrue);
       expect(asked, hasLength(3));
     });
@@ -207,11 +212,50 @@ void main() {
     test('turns the GPS off when nobody listens', () async {
       final source = StreamController<Position>();
       serve(source.stream);
-      final reading = device.positions().listen((_) {});
+      final reading = device
+          .positions(travelMode: TravelMode.walking)
+          .listen((_) {});
       expect(source.hasListener, isTrue);
 
       await reading.cancel();
       expect(source.hasListener, isFalse);
+    });
+
+    group('in the background', () {
+      tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+      test('on Android, with the notification of a foreground service', () {
+        serve(const Stream.empty());
+        device.positions(travelMode: TravelMode.walking).listen((_) {});
+
+        final settings = asked.single! as AndroidSettings;
+        final notification = settings.foregroundNotificationConfig!;
+        expect(notification.notificationTitle, 'Compartiendo tu ubicación');
+        expect(notification.notificationIcon.name, 'ic_notification');
+        expect(notification.setOngoing, isTrue);
+        // No wake lock: the readings of the GPS wake the app (ADR-0007).
+        expect(notification.enableWakeLock, isFalse);
+      });
+
+      test('on iOS, with the mark in the status bar and the travel mode', () {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        serve(const Stream.empty(), second: const Stream.empty());
+        for (final mode in TravelMode.values) {
+          device.positions(travelMode: mode).listen((_) {});
+        }
+
+        final settings = asked.cast<AppleSettings>();
+        expect(settings.map((s) => s.activityType), [
+          ActivityType.fitness,
+          ActivityType.fitness,
+          ActivityType.automotiveNavigation,
+        ]);
+        for (final s in settings) {
+          expect(s.allowBackgroundLocationUpdates, isTrue);
+          expect(s.showBackgroundLocationIndicator, isTrue);
+          expect(s.pauseLocationUpdatesAutomatically, isFalse);
+        }
+      });
     });
   });
 }

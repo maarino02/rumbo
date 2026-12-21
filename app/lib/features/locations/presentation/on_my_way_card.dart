@@ -105,7 +105,11 @@ class _OpenState extends ConsumerState<_Open> {
   String get _eventId => widget.event.id;
 
   Future<void> _start() async {
-    final mode = await showShareSheet(context, window: widget.window);
+    final mode = await showShareSheet(
+      context,
+      window: widget.window,
+      inBackground: ref.read(canShareInBackgroundProvider),
+    );
     if (mode == null || !mounted) return;
     await _run((sharing) => sharing.start(_eventId, mode));
   }
@@ -202,7 +206,7 @@ class _OpenState extends ConsumerState<_Open> {
     if (here != null) {
       return [
         Text(
-          here.phase == SharingPhase.starting
+          here.phase.isStarting
               ? 'Buscando tu posición…'
               : 'Estás compartiendo tu ubicación.',
         ),
@@ -212,9 +216,7 @@ class _OpenState extends ConsumerState<_Open> {
         ...arrive,
         OutlinedButton(
           // Also while it starts: it must always be possible to stop.
-          onPressed: _busy && here.phase != SharingPhase.starting
-              ? null
-              : _stop,
+          onPressed: _busy && !here.phase.isStarting ? null : _stop,
           child: const Text('Dejar de compartir'),
         ),
       ];

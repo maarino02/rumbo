@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
+import 'package:rumbo/features/locations/domain/on_the_way.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/domain/traveller.dart';
@@ -22,10 +23,24 @@ String arrivalText(LiveLocation location, Place? place, DateTime now) {
   ].join(' · ');
 }
 
-List<String> _distanceLeft(LiveLocation location, Place? place) {
+/// The trip of the user, told to them outside the app, like `Llegas a las
+/// 20:45 · 1,2 km · A pie`. Not how old it is: the system adds that.
+String tripText(OnTheWay trip, Place? place, TravelMode mode) =>
+    trip.isNextTo(place)
+    ? 'Has llegado'
+    : [
+        ..._distanceLeft(trip, place, arrives: 'Llegas'),
+        travelModeLabel(mode),
+      ].join(' · ');
+
+List<String> _distanceLeft(
+  OnTheWay location,
+  Place? place, {
+  String arrives = 'Llega',
+}) {
   if (location.expectedArrival case final arrival?) {
     return [
-      'Llega a las ${formatTime(arrival)}',
+      '$arrives a las ${formatTime(arrival)}',
       if (location.distanceM case final metres?) formatDistance(metres),
     ];
   }
@@ -102,3 +117,8 @@ String locationFailureMessage(LocationFailure failure) => switch (failure) {
     'No hay conexión con el servidor. Comprueba tu conexión a internet.',
   LocationFailure.unknown => 'Algo ha fallado. Vuelve a intentarlo.',
 };
+
+/// What happens when the user leaves the app while sharing (ADR-0007).
+String whileSharingText({required bool inBackground}) => inBackground
+    ? 'Se sigue compartiendo aunque salgas de la app, hasta que pulses Parar.'
+    : 'Mantén esta pestaña abierta mientras compartes.';

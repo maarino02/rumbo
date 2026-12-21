@@ -5,6 +5,7 @@ import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
+import 'package:rumbo/features/locations/domain/travel_mode.dart';
 
 /// A GPS the test moves with [moveTo].
 class FakeDeviceLocation extends Fake implements DeviceLocation {
@@ -29,6 +30,9 @@ class FakeDeviceLocation extends Fake implements DeviceLocation {
   /// Whether somebody is reading the position.
   bool get isOn => _positions != null;
 
+  /// The travel mode of each [positions] asked for, in order.
+  final modes = <TravelMode>[];
+
   @override
   Future<void> ensureAvailable() async {
     await pending?.future;
@@ -36,7 +40,8 @@ class FakeDeviceLocation extends Fake implements DeviceLocation {
   }
 
   @override
-  Stream<DevicePosition> positions() {
+  Stream<DevicePosition> positions({required TravelMode travelMode}) {
+    modes.add(travelMode);
     final controller = StreamController<DevicePosition>();
     controller
       ..onListen = () {

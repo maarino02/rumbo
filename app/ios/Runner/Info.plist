@@ -44,6 +44,10 @@
 	<string>Rumbo usa tu ubicación para que los asistentes de una quedada vean cuánto te falta para llegar, solo mientras la compartes.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

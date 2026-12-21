@@ -6,6 +6,10 @@
          both, and the user can choose to give only the approximate one. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Sharing goes on in the background through the foreground service of
+         geolocator, with a notification (ADR-0007). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <application
         android:label="Rumbo"
         android:name="${applicationName}"

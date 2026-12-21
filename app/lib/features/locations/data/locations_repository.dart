@@ -5,6 +5,7 @@ import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
 import 'package:rumbo/features/locations/domain/locations_change.dart';
+import 'package:rumbo/features/locations/domain/on_the_way.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 

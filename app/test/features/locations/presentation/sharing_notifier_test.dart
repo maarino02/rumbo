@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
 import 'package:rumbo/features/locations/domain/device_location_failure.dart';
+import 'package:rumbo/features/locations/domain/device_position.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
 import 'package:rumbo/features/locations/domain/locations_change.dart';
+import 'package:rumbo/features/locations/domain/shared_position.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/presentation/location_providers.dart';
@@ -24,7 +27,13 @@ void main() {
   late FakeLocationsRepository repository;
   late ProviderContainer container;
 
+  /// Whether sharing can go on in the background: false is the web.
+  late bool inBackground;
+
+  final now = DateTime(2027, 1, 15, 20);
+
   setUp(() {
+    inBackground = false;
     auth = FakeAuthRepository(user: testUser);
     device = FakeDeviceLocation();
     repository = FakeLocationsRepository();
@@ -34,6 +43,8 @@ void main() {
         authRepositoryProvider.overrideWithValue(auth),
         deviceLocationProvider.overrideWithValue(device),
         locationsRepositoryProvider.overrideWithValue(repository),
+        clockProvider.overrideWithValue(() => now),
+        canShareInBackgroundProvider.overrideWith((ref) => inBackground),
       ],
     );
   });
@@ -41,8 +52,12 @@ void main() {
   SharingNotifier notifier() => container.read(sharingProvider.notifier);
   SharingState state() => container.read(sharingProvider);
 
-  SharingOn on(SharingPhase phase, {String eventId = 'event-1'}) =>
-      SharingOn(eventId: eventId, travelMode: TravelMode.walking, phase: phase);
+  /// Sharing on foot, whatever the last position is.
+  Matcher on(SharingPhase phase, {String eventId = 'event-1'}) =>
+      isA<SharingOn>()
+          .having((s) => s.eventId, 'eventId', eventId)
+          .having((s) => s.travelMode, 'travelMode', TravelMode.walking)
+          .having((s) => s.phase, 'phase', phase);
 
   String share(double metres) =>
       'share ${FakeDeviceLocation.latitudeAt(metres)}';
@@ -103,7 +118,7 @@ void main() {
   group('what it sends', () {
     testSharing('the first position as soon as it is known', (tester) async {
       await notifier().start('event-1', TravelMode.walking);
-      expect(state(), on(SharingPhase.starting));
+      expect(state(), on(SharingPhase.locating));
       expect(repository.sent, isEmpty);
 
       await moveTo(tester, 0);
@@ -132,6 +147,36 @@ void main() {
       await moveTo(tester, 50);
 
       expect(repository.sent, [share(0), share(50)]);
+    });
+
+    testSharing('keeps the last one with its answer and its time', (
+      tester,
+    ) async {
+      SharedPosition? last() => switch (state()) {
+        SharingOn(:final last) => last,
+        SharingOff() => null,
+      };
+      repository.estimate = (distanceM: 850, eta: const Duration(minutes: 10));
+      await notifier().start('event-1', TravelMode.walking);
+      expect(last(), isNull);
+
+      await moveTo(tester, 0);
+      final first = SharedPosition(
+        position: DevicePosition(
+          latitude: FakeDeviceLocation.latitudeAt(0),
+          longitude: -3,
+          accuracyM: 8,
+        ),
+        estimate: repository.estimate,
+        updatedAt: now,
+      );
+      expect(last(), first);
+
+      // What could not be sent is not what the others see.
+      repository.shareFailure = LocationFailure.network;
+      await tester.pump(const Duration(seconds: 20));
+      await moveTo(tester, 50);
+      expect(last(), first);
     });
 
     testSharing('nothing before moving 30 m', (tester) async {
@@ -164,7 +209,7 @@ void main() {
       repository.shareFailure = LocationFailure.network;
       await notifier().start('event-1', TravelMode.walking);
       await moveTo(tester, 0);
-      expect(state(), on(SharingPhase.starting));
+      expect(state(), on(SharingPhase.locating));
 
       repository.shareFailure = null;
       await tester.pump(const Duration(seconds: 20));
@@ -197,6 +242,7 @@ void main() {
       device.pending = Completer();
       unawaited(notifier().start('event-1', TravelMode.walking));
       await tester.pump();
+      expect(state(), on(SharingPhase.requesting));
       await notifier().stop('event-1');
       device.pending!.complete();
       await tester.pump();
@@ -383,7 +429,7 @@ void main() {
       repository.emit(const LocationRemoved('location-1'));
       await tester.pump();
 
-      expect(state(), on(SharingPhase.starting));
+      expect(state(), on(SharingPhase.locating));
     });
 
     testSharing('when the permission or the location is turned off', (
@@ -418,7 +464,7 @@ void main() {
     });
   });
 
-  group('in the background', () {
+  group('in the background, on the web', () {
     testSharing('reads and sends nothing, and keeps the position', (
       tester,
     ) async {
@@ -465,7 +511,7 @@ void main() {
       expect(device.isOn, isFalse);
 
       await show(tester);
-      expect(state(), on(SharingPhase.starting));
+      expect(state(), on(SharingPhase.locating));
       expect(device.isOn, isTrue);
     });
   });
@@ -553,5 +599,49 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(done, isTrue);
     });
+  });
+
+  group('in the background, on Android and iOS', () {
+    setUp(() => inBackground = true);
+
+    testSharing('goes on reading and sending', (tester) async {
+      await startSharing(tester);
+      await hide(tester);
+      await moveTo(tester, 50);
+      await tester.pump(SharingNotifier.minInterval);
+      await moveTo(tester, 100);
+      await tester.pump(SharingNotifier.minInterval);
+
+      expect(state(), on(SharingPhase.sharing));
+      expect(device.isOn, isTrue);
+      expect(repository.sent, [share(0), share(50), share(100)]);
+    });
+
+    testSharing('coming back changes nothing', (tester) async {
+      await startSharing(tester);
+      await hide(tester);
+      await show(tester);
+
+      expect(state(), on(SharingPhase.sharing));
+      // The same reading all along: the GPS was not turned off and on.
+      expect(device.modes, [TravelMode.walking]);
+    });
+
+    testSharing('starts also if it was hidden while starting', (tester) async {
+      device.pending = Completer();
+      unawaited(notifier().start('event-1', TravelMode.driving));
+      await hide(tester);
+      device.pending!.complete();
+      await tester.pump();
+
+      expect(device.isOn, isTrue);
+      expect(device.modes, [TravelMode.driving]);
+    });
+  });
+
+  testSharing('tells the device how the user travels', (tester) async {
+    await notifier().start('event-1', TravelMode.cycling);
+    await tester.pump();
+    expect(device.modes, [TravelMode.cycling]);
   });
 }

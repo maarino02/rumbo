@@ -15,6 +15,7 @@ import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
+import 'package:rumbo/features/locations/data/trip_status.dart';
 import 'package:rumbo/features/notifications/data/notification_settings_store.dart';
 import 'package:rumbo/features/notifications/data/notifications_repository.dart';
 import 'package:rumbo/features/notifications/data/push_devices_repository.dart';
@@ -145,6 +146,7 @@ ProviderScope appWith(
   FakePollsRepository? polls,
   FakeLocationsRepository? locations,
   FakeDeviceLocation? device,
+  TripStatus? tripStatus,
   FakePushMessaging? push,
   FakePushDevicesRepository? pushDevices,
   FakeNotificationSettingsStore? notificationSettings,
@@ -173,6 +175,8 @@ ProviderScope appWith(
     ),
     // No test reads the GPS.
     deviceLocationProvider.overrideWithValue(device ?? FakeDeviceLocation()),
+    // Nor calls native code: the tests run as if on Android.
+    tripStatusProvider.overrideWithValue(tripStatus ?? const NoTripStatus()),
     // No test contacts Firebase or writes on the device.
     pushMessagingProvider.overrideWithValue(push ?? FakePushMessaging()),
     pushDevicesRepositoryProvider.overrideWithValue(
@@ -201,6 +205,7 @@ Future<void> pumpAppAt(
   FakePollsRepository? polls,
   FakeLocationsRepository? locations,
   FakeDeviceLocation? device,
+  TripStatus? tripStatus,
   FakePushMessaging? push,
   FakePushDevicesRepository? pushDevices,
   FakeNotificationSettingsStore? notificationSettings,
@@ -217,6 +222,7 @@ Future<void> pumpAppAt(
       polls: polls,
       locations: locations,
       device: device,
+      tripStatus: tripStatus,
       push: push,
       pushDevices: pushDevices,
       notificationSettings: notificationSettings,
