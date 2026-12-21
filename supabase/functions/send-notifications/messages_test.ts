@@ -10,6 +10,9 @@ function bodyOf(values: Partial<ClaimedNotification>): string {
     poll_kind: null,
     has_winner: false,
     actor_name: null,
+    date_changed: false,
+    place_changed: false,
+    expires_in_s: null,
     devices: [],
     ...values,
   });
@@ -40,4 +43,30 @@ Deno.test("says that a poll ended without votes", () => {
     bodyOf({ ...closed, poll_kind: "place" }),
     "La votación del sitio ha terminado sin votos",
   );
+});
+
+Deno.test("says what changed in the event", () => {
+  const kind = "event_changed";
+  assertEquals(bodyOf({ kind, date_changed: true }), "Ha cambiado la fecha o la hora");
+  assertEquals(bodyOf({ kind, place_changed: true }), "Ha cambiado el sitio");
+  assertEquals(
+    bodyOf({ kind, date_changed: true, place_changed: true }),
+    "Han cambiado la fecha y el sitio",
+  );
+});
+
+Deno.test("says that the event was cancelled", () => {
+  assertEquals(bodyOf({ kind: "event_cancelled" }), "Se ha cancelado");
+});
+
+Deno.test("reminds without saying how long is left", () => {
+  assertEquals(
+    bodyOf({ kind: "event_reminder", expires_in_s: 3000 }),
+    "Empieza pronto. Ya puedes compartir tu ubicación",
+  );
+});
+
+Deno.test("still says something about a kind it does not know", () => {
+  const kind = "added_later" as ClaimedNotification["kind"];
+  assertEquals(bodyOf({ kind }), "Hay novedades");
 });

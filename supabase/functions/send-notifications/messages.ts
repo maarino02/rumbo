@@ -8,12 +8,23 @@ export interface ClaimedNotification {
   id: string;
   event_id: string;
   event_title: string;
-  kind: "poll_opened" | "poll_closed" | "member_joined";
+  kind:
+    | "poll_opened"
+    | "poll_closed"
+    | "member_joined"
+    | "event_changed"
+    | "event_cancelled"
+    | "event_reminder";
   // Only for polls.
   poll_kind: PollKind | null;
   has_winner: boolean;
   // Only for member_joined.
   actor_name: string | null;
+  // Only for event_changed: one of them, or both.
+  date_changed: boolean;
+  place_changed: boolean;
+  // Seconds until it is of no use, or null if it has no such moment.
+  expires_in_s: number | null;
   // Firebase Installation IDs of the recipient.
   devices: string[];
 }
@@ -34,5 +45,18 @@ export function messageBody(notification: ClaimedNotification): string {
       return notification.has_winner
         ? `Ya hay ${DECIDED[pollKind]}`
         : `La votación ${OF_THE[pollKind]} ha terminado sin votos`;
+    case "event_changed":
+      if (notification.date_changed && notification.place_changed) {
+        return "Han cambiado la fecha y el sitio";
+      }
+      return notification.date_changed ? "Ha cambiado la fecha o la hora" : "Ha cambiado el sitio";
+    case "event_cancelled":
+      return "Se ha cancelado";
+    case "event_reminder":
+      // Not how long is left: the phone may get it later.
+      return "Empieza pronto. Ya puedes compartir tu ubicación";
+    default:
+      // A kind added to the database after this version was deployed.
+      return "Hay novedades";
   }
 }

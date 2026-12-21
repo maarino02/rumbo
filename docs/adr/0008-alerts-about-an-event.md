@@ -34,6 +34,10 @@ they depend on the membership, so there was nothing left to tell.
   reminder is deleted and the new start has its own.
 - **The outbox does not change.** They are new kinds of row in `notifications`, sent by the
   same function and shown inside the app where there is no push.
+- **No times in the texts.** The server does not know the time zone of the reader, and a
+  phone without signal gets the push late. The change says what changed, and the reminder
+  only that the event is about to start. The app shows the date when it opens.
+- **A reminder expires when the event starts**, both in the outbox and in FCM.
 
 ## Alternatives considered
 
@@ -63,6 +67,11 @@ miss whoever joins during those minutes.
 They would work with the app closed. Rejected because the phone would only learn about a
 new time when the app is opened, and until then it would ring at the old one. ADR-0006
 still applies.
+
+### Store the time zone of each device
+
+The push could then say the new time. Rejected for now: the app needs a new dependency to
+know the name of its zone, and each device would get its own text, to save one tap.
 
 ## Consequences
 

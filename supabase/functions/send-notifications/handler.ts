@@ -63,6 +63,7 @@ async function deliver(
     title: notification.event_title,
     body: messageBody(notification),
     link: webUrl?.startsWith("https://") ? `${webUrl}/events/${notification.event_id}` : null,
+    expiresInS: notification.expires_in_s,
   };
   const results = await Promise.all(
     notification.devices.map((device) => services.send(device, push)),
