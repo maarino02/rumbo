@@ -44,7 +44,7 @@ class EventDetailScreen extends ConsumerWidget {
     final event = ref.watch(eventProvider(eventId));
     // A deleted event keeps its last value (see below): not for the bar.
     final shown = switch (event) {
-      AsyncError(error: EventFailure.notFound) => null,
+      AsyncValue(error: EventFailure.notFound) => null,
       _ => event.value,
     };
     return Scaffold(
@@ -57,7 +57,7 @@ class EventDetailScreen extends ConsumerWidget {
           // Deleted, removed from it or never existed: RLS does not tell
           // these apart, and neither does the screen. Before the value: an
           // error after a value keeps it, as the event was on screen.
-          AsyncError(error: EventFailure.notFound) => const EventNotFound(),
+          AsyncValue(error: EventFailure.notFound) => const EventNotFound(),
           AsyncValue(:final value?) => RefreshIndicator(
             // All the requests at once; the indicator spins until they end.
             onRefresh: () => Future.wait([
@@ -75,7 +75,7 @@ class EventDetailScreen extends ConsumerWidget {
             ]),
             child: _EventContent(value),
           ),
-          AsyncError() => _LoadError(
+          AsyncValue(hasError: true) => _LoadError(
             onRetry: () => ref.invalidate(eventProvider(eventId)),
           ),
           _ => const Center(child: CircularProgressIndicator()),
@@ -323,7 +323,7 @@ class _EventContent extends ConsumerWidget {
             eventId: event.id,
             members: value,
           ),
-          AsyncError() => _LoadError(
+          AsyncValue(hasError: true) => _LoadError(
             onRetry: () => ref.invalidate(eventMembersProvider(event.id)),
           ),
           _ => const Padding(

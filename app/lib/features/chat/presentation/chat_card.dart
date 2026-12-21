@@ -35,7 +35,6 @@ class ChatCard extends ConsumerWidget {
           switch (chat) {
             _ when last != null => _summary(last, mine: last.userId == myId),
             AsyncValue(hasValue: true) => 'Escribe el primer mensaje',
-            // Also while Riverpod tries again on its own.
             AsyncValue(hasError: true) => 'No hemos podido cargar los mensajes',
             _ => 'Cargando…',
           },

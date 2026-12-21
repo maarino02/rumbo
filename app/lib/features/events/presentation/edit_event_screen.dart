@@ -30,7 +30,7 @@ class EditEventScreen extends ConsumerWidget {
             datesLocked: isDeciding(polls, PollKind.date),
             placeLocked: isDeciding(polls, PollKind.place),
           ),
-          AsyncError() => _LoadError(
+          AsyncValue(hasError: true) => _LoadError(
             onRetry: () => ref.invalidate(eventPollsProvider(eventId)),
           ),
           _ => const _Loading(),
@@ -38,13 +38,13 @@ class EditEventScreen extends ConsumerWidget {
       // Not the organizer, or an event the user cannot see: the database
       // would reject the changes anyway, so the form is not shown.
       AsyncValue(hasValue: true) ||
-      AsyncError(error: EventFailure.notFound) => const _Message(
+      AsyncValue(error: EventFailure.notFound) => const _Message(
         child: Text(
           'Solo quien organiza la quedada puede editarla.',
           textAlign: TextAlign.center,
         ),
       ),
-      AsyncError() => _LoadError(
+      AsyncValue(hasError: true) => _LoadError(
         onRetry: () => ref.invalidate(eventProvider(eventId)),
       ),
       _ => const _Loading(),

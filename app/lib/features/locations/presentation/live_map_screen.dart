@@ -52,9 +52,9 @@ class LiveMapScreen extends ConsumerWidget {
                     : const [],
               ),
             },
-          (AsyncError(), _, _) ||
-          (_, AsyncError(), _) ||
-          (_, _, AsyncError()) => _LoadError(
+          (AsyncValue(hasError: true), _, _) ||
+          (_, AsyncValue(hasError: true), _) ||
+          (_, _, AsyncValue(hasError: true)) => _LoadError(
             onRetry: () => ref
               ..invalidate(eventProvider(eventId))
               ..invalidate(eventMembersProvider(eventId))

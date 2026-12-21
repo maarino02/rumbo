@@ -35,7 +35,7 @@ class ProfileScreen extends ConsumerWidget {
             value == null
                 ? const SizedBox.shrink()
                 : _ProfileContent(profile: value),
-          AsyncError() => _LoadError(
+          AsyncValue(hasError: true) => _LoadError(
             onRetry: () => ref.invalidate(profileProvider),
           ),
           _ => const Center(child: CircularProgressIndicator()),

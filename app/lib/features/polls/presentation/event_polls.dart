@@ -52,7 +52,7 @@ class EventPolls extends ConsumerWidget {
             _PollCard(poll: poll, profiles: profiles, isOrganizer: isOrganizer),
         ],
       ),
-      AsyncError() => ListTile(
+      AsyncValue(hasError: true) => ListTile(
         leading: const Icon(Icons.error_outline),
         title: const Text('No hemos podido cargar las votaciones.'),
         trailing: TextButton(

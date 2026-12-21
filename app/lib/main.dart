@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/app.dart';
+import 'package:rumbo/app/retry.dart';
 import 'package:rumbo/core/config/app_config.dart';
 import 'package:rumbo/features/auth/data/auth_callback_uri.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -25,5 +26,5 @@ Future<void> main() async {
     ),
   );
   // ProviderScope stores the state of every Riverpod provider in the app.
-  runApp(const ProviderScope(child: RumboApp()));
+  runApp(const ProviderScope(retry: retryNetworkFailures, child: RumboApp()));
 }
