@@ -40,6 +40,15 @@ String notificationText(UnseenNotification notification) {
       notification.hasWinner
           ? 'Ya hay $decided'
           : 'La votación $ofThe ha terminado sin votos',
+    NotificationKind.eventChanged => switch (notification) {
+      UnseenNotification(dateChanged: true, placeChanged: true) =>
+        'Han cambiado la fecha y el sitio',
+      UnseenNotification(dateChanged: true) => 'Ha cambiado la fecha o la hora',
+      _ => 'Ha cambiado el sitio',
+    },
+    NotificationKind.eventCancelled => 'Se ha cancelado',
+    NotificationKind.eventReminder =>
+      'Empieza pronto. Ya puedes compartir tu ubicación',
   };
 }
 

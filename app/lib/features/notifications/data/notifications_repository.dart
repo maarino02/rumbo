@@ -29,6 +29,7 @@ class NotificationsRepository {
             .from('notifications')
             .select(
               'id, event_id, kind, actor_id, created_at, '
+              'date_changed, place_changed, event_starts_at, '
               'polls(kind, closed_at, winning_option_id)',
             )
             .isFilter('seen_at', null)
@@ -51,7 +52,10 @@ class NotificationsRepository {
             // An event the user can no longer see: its notifications are
             // deleted with the membership, but one may be on its way.
             if (events[row['event_id']] case final title?)
-              _toNotification(row, title, actors),
+              // A kind this version does not know must not hide the others.
+              if (NotificationKind.fromDb(row['kind'] as String)
+                  case final kind?)
+                _toNotification(row, kind, title, actors),
         ];
       });
 
@@ -71,6 +75,7 @@ class NotificationsRepository {
 
   static UnseenNotification _toNotification(
     Map<String, dynamic> row,
+    NotificationKind kind,
     String eventTitle,
     Map<String, String> actors,
   ) {
@@ -79,12 +84,18 @@ class NotificationsRepository {
       id: row['id'] as String,
       eventId: row['event_id'] as String,
       eventTitle: eventTitle,
-      kind: NotificationKind.fromDb(row['kind'] as String),
+      kind: kind,
       createdAt: DateTime.parse(row['created_at'] as String),
       pollKind: poll == null ? null : PollKind.fromDb(poll['kind'] as String),
       pollClosed: poll?['closed_at'] != null,
       hasWinner: poll?['winning_option_id'] != null,
       actorName: actors[row['actor_id']],
+      dateChanged: row['date_changed'] as bool,
+      placeChanged: row['place_changed'] as bool,
+      eventStartsAt: switch (row['event_starts_at']) {
+        final String value => DateTime.parse(value),
+        _ => null,
+      },
     );
   }
 
@@ -117,7 +128,8 @@ class NotificationsRepository {
     } on PostgrestException catch (_, stackTrace) {
       Error.throwWithStackTrace(NotificationsFailure.unknown, stackTrace);
     } on FormatException catch (_, stackTrace) {
-      // A row the app cannot read, such as a kind added after this version.
+      // A row the app cannot read, such as a kind of poll added after this
+      // version.
       Error.throwWithStackTrace(NotificationsFailure.unknown, stackTrace);
     } on Exception catch (_, stackTrace) {
       Error.throwWithStackTrace(NotificationsFailure.network, stackTrace);

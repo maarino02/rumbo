@@ -74,6 +74,16 @@ class _OfferSheet extends StatelessWidget {
             const Text('Rumbo puede enviarte un aviso cuando:'),
             const ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.edit_calendar_outlined),
+              title: Text('Cambie o se cancele una quedada'),
+            ),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.alarm),
+              title: Text('Falte poco para que empiece'),
+            ),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.how_to_vote_outlined),
               title: Text('Se abra o se cierre una votación'),
             ),

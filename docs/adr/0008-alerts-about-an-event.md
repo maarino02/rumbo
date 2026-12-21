@@ -79,5 +79,7 @@ know the name of its zone, and each device would get its own text, to save one t
 - On devices without push, the reminder is only seen if the app is opened.
 - The reminder is written between 60 and 50 minutes before the start, so that some missed
   runs of the job do not lose it. An event created later than that has none.
-- An app installed before this change skips the kinds it does not know, and cannot delete
-  events that the policy now protects.
+- An app installed before this change cannot delete events that the policy now protects.
+  Where there is no push, it also stops showing what is new while one of the new kinds is
+  unseen: it fails to read the whole list. From this version on, a kind that the app does
+  not know is skipped on its own.
