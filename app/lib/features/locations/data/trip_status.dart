@@ -1,16 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/domain/trip_content.dart';
 
 final tripStatusProvider = Provider<TripStatus>(
-  (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+  (ref) => ref.watch(canShareInBackgroundProvider)
       ? const ChannelTripStatus()
       : const NoTripStatus(),
 );
 
 /// The trip of the user outside the app (ADR-0007): on Android, the
-/// notification of the service that keeps the position being shared.
+/// notification of the service that keeps the position being shared; on iOS, a
+/// Live Activity.
 ///
 /// `abstract interface`: it only says what can be done, and each platform
 /// does it in its own class.
@@ -44,8 +46,8 @@ class NoTripStatus implements TripStatus {
 
 /// Asks the native code to show it. A `MethodChannel` sends the name of a
 /// method and its arguments to the other side, which looks them up by name:
-/// the compiler checks nothing, so both sides must match (in Kotlin,
-/// `TripNotification`).
+/// the compiler checks nothing, so both sides must match (`TripNotification`
+/// in Kotlin, `TripActivityChannel` in Swift).
 class ChannelTripStatus implements TripStatus {
   const ChannelTripStatus();
 
@@ -70,6 +72,7 @@ class ChannelTripStatus implements TripStatus {
             : {
                 'title': content.title,
                 'text': content.text,
+                'shortText': content.shortText,
                 'updatedAt': content.updatedAt.millisecondsSinceEpoch,
                 'link': content.link.toString(),
               },

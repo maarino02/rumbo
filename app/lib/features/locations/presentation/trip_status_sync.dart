@@ -54,6 +54,7 @@ class TripStatusSync extends Notifier<void> {
         TripContent(
           title: _title,
           text: 'Buscando tu posición…',
+          shortText: '',
           updatedAt: ref.read(clockProvider)(),
           link: _link(sharing.eventId),
         ),
@@ -67,9 +68,11 @@ class TripStatusSync extends Notifier<void> {
     if (sharing is! SharingOn || sharing.eventId != _eventId) return;
     final last = sharing.last;
     if (last == null) return;
+    final place = _event?.read().value?.place;
     final content = TripContent(
       title: _title,
-      text: tripText(last, _event?.read().value?.place, sharing.travelMode),
+      text: tripText(last, place, sharing.travelMode),
+      shortText: tripShortText(last, place),
       updatedAt: last.updatedAt,
       link: _link(sharing.eventId),
     );

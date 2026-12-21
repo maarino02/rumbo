@@ -33,6 +33,14 @@ String tripText(OnTheWay trip, Place? place, TravelMode mode) =>
         travelModeLabel(mode),
       ].join(' · ');
 
+/// [tripText] in one or two words, like `20:45`, or empty without a place.
+String tripShortText(OnTheWay trip, Place? place) {
+  if (trip.isNextTo(place)) return 'Aquí';
+  if (trip.expectedArrival case final arrival?) return formatTime(arrival);
+  if (trip.metresTo(place) case final metres?) return formatDistance(metres);
+  return '';
+}
+
 List<String> _distanceLeft(
   OnTheWay location,
   Place? place, {

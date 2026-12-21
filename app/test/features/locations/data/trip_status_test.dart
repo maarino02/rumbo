@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/trip_status.dart';
 import 'package:rumbo/features/locations/domain/trip_content.dart';
 
@@ -13,6 +13,7 @@ void main() {
   final content = TripContent(
     title: 'Cena',
     text: 'De camino',
+    shortText: '20:45',
     updatedAt: DateTime.fromMillisecondsSinceEpoch(1800000000000),
     link: Uri.parse('rumbo://app/events/event-1/live'),
   );
@@ -32,6 +33,7 @@ void main() {
     const arguments = {
       'title': 'Cena',
       'text': 'De camino',
+      'shortText': '20:45',
       'updatedAt': 1800000000000,
       'link': 'rumbo://app/events/event-1/live',
     };
@@ -54,16 +56,18 @@ void main() {
     await status.end();
   });
 
-  test('only Android has native code', () {
-    TripStatus on(TargetPlatform platform) {
-      debugDefaultTargetPlatformOverride = platform;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final container = ProviderContainer();
+  test('only shows the trip where it goes on outside the app', () {
+    TripStatus status({required bool inBackground}) {
+      final container = ProviderContainer(
+        overrides: [
+          canShareInBackgroundProvider.overrideWithValue(inBackground),
+        ],
+      );
       addTearDown(container.dispose);
       return container.read(tripStatusProvider);
     }
 
-    expect(on(TargetPlatform.android), isA<ChannelTripStatus>());
-    expect(on(TargetPlatform.iOS), isA<NoTripStatus>());
+    expect(status(inBackground: true), isA<ChannelTripStatus>());
+    expect(status(inBackground: false), isA<NoTripStatus>());
   });
 }

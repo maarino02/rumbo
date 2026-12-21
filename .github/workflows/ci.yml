@@ -171,3 +171,6 @@ jobs:
       - run: flutter pub get
       # Checks that the app compiles for iOS; signing is done by the tester with Xcode.
       - run: flutter build ios --release --no-codesign --dart-define-from-file=config/production.json
+      # The app also compiles without it, and then there would be no Live Activity.
+      - name: Check that the Live Activity extension is in the app
+        run: test -x build/ios/iphoneos/Runner.app/PlugIns/TripActivity.appex/TripActivity

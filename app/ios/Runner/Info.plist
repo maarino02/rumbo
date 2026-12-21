@@ -44,6 +44,9 @@
 	<string>Rumbo usa tu ubicación para que los asistentes de una quedada vean cuánto te falta para llegar, solo mientras la compartes.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- The trip on the lock screen and in the Dynamic Island. -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

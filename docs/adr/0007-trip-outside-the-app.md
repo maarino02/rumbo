@@ -37,7 +37,9 @@ position with the tab hidden, because browsers slow down or stop hidden tabs.
 - **A Live Activity on iOS**, in a widget extension written in Swift, with the title of
   the event, the arrival time, the distance and the time of the last update. It starts
   when the user starts sharing, changes with every position sent, and ends when they stop,
-  when the window closes, when they sign out, or after "He llegado".
+  when the window closes, when they sign out, or after "He llegado", and then it goes away at
+  once. It needs iOS 16.2: on older versions, which the app still supports, the position is
+  shared with only the blue mark.
 - **One channel for both.** A `MethodChannel` with `start`, `update` and `end` talks to
   Kotlin and Swift. Dart writes the texts; the native code only lays them out. Tapping
   either one opens the map of the event (`rumbo://app/events/<id>/live`).
@@ -77,6 +79,9 @@ the extension in Swift has to be written anyway.
   they share again or the window closes.
 - If the user said no to notifications on Android 13 or later, the service runs without a
   visible notification. The app does not ask again.
+- The Live Activity does not go away with the app. If the app is closed during a trip, it is
+  drawn as out of date two minutes after its last update, and the app takes it away the next
+  time it opens. iOS removes it on its own after some hours.
 - Sharing in the background uses more battery. The limits of phase 5 still apply: at most
   one request every 20 seconds, and only after moving 30 metres.
 - The Live Activity cannot be tried without a Mac or an iPhone: only its build is checked.
