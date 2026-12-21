@@ -21,7 +21,7 @@ class SharingBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen(sharingProvider, (previous, next) {
       // If it could not start, the card where the user tapped says why.
-      if (previous is SharingOn && previous.phase != SharingPhase.starting) {
+      if (previous is SharingOn && !previous.phase.isStarting) {
         if (next case SharingOff(:final reason?)) {
           ScaffoldMessenger.of(
             context,

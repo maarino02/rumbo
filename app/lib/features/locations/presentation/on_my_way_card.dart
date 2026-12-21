@@ -206,7 +206,7 @@ class _OpenState extends ConsumerState<_Open> {
     if (here != null) {
       return [
         Text(
-          here.phase == SharingPhase.starting
+          here.phase.isStarting
               ? 'Buscando tu posición…'
               : 'Estás compartiendo tu ubicación.',
         ),
@@ -216,9 +216,7 @@ class _OpenState extends ConsumerState<_Open> {
         ...arrive,
         OutlinedButton(
           // Also while it starts: it must always be possible to stop.
-          onPressed: _busy && here.phase != SharingPhase.starting
-              ? null
-              : _stop,
+          onPressed: _busy && !here.phase.isStarting ? null : _stop,
           child: const Text('Dejar de compartir'),
         ),
       ];

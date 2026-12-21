@@ -5,6 +5,7 @@ import 'package:rumbo/features/locations/data/locations_repository.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
 import 'package:rumbo/features/locations/domain/locations_change.dart';
+import 'package:rumbo/features/locations/domain/on_the_way.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 
 /// The position of `user-2`, in the centre of Madrid.
@@ -88,6 +89,9 @@ class FakeLocationsRepository extends Fake implements LocationsRepository {
   /// The travel mode of every [share], in order.
   final travelModes = <TravelMode>[];
 
+  /// What the route service says to the next [share].
+  RouteEstimate estimate = (distanceM: null, eta: null);
+
   /// When set, [share] or [stopSharing] waits for it.
   Completer<void>? sharePending;
   Completer<void>? stopPending;
@@ -109,7 +113,7 @@ class FakeLocationsRepository extends Fake implements LocationsRepository {
     travelModes.add(travelMode);
     await sharePending?.future;
     if (shareFailure case final failure?) throw failure;
-    return (distanceM: null, eta: null);
+    return estimate;
   }
 
   @override

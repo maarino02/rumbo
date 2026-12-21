@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/locations/data/device_location.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
@@ -9,6 +10,7 @@ import 'package:rumbo/features/locations/domain/device_location_failure.dart';
 import 'package:rumbo/features/locations/domain/device_position.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
+import 'package:rumbo/features/locations/domain/shared_position.dart';
 import 'package:rumbo/features/locations/domain/sharing_state.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/presentation/location_providers.dart';
@@ -192,9 +194,11 @@ class SharingNotifier extends Notifier<SharingState> {
       travelMode: session.travelMode,
       phase: switch (session) {
         _Session(hidden: true) => SharingPhase.paused,
-        _Session(lastSent: null) => SharingPhase.starting,
-        _ => SharingPhase.sharing,
+        _Session(last: _?) => SharingPhase.sharing,
+        _Session(positions: _?) => SharingPhase.locating,
+        _ => SharingPhase.requesting,
       },
+      last: session.last,
     );
   }
 
@@ -277,7 +281,7 @@ class SharingNotifier extends Notifier<SharingState> {
   /// the end of the request in progress, calls this method again.
   void _sendIfDue(_Session session) {
     final latest = session.latest;
-    final lastSent = session.lastSent;
+    final lastSent = session.last?.position;
     if (!_isCurrent(session) ||
         session.hidden ||
         session.arriving ||
@@ -296,7 +300,7 @@ class SharingNotifier extends Notifier<SharingState> {
   Future<void> _send(_Session session, DevicePosition position) async {
     LocationFailure? failure;
     try {
-      await ref
+      final estimate = await ref
           .read(locationsRepositoryProvider)
           .share(
             eventId: session.eventId,
@@ -305,7 +309,11 @@ class SharingNotifier extends Notifier<SharingState> {
             accuracyM: position.accuracyM,
             travelMode: session.travelMode,
           );
-      session.lastSent = position;
+      session.last = SharedPosition(
+        position: position,
+        estimate: estimate,
+        updatedAt: ref.read(clockProvider)(),
+      );
     } on LocationFailure catch (error) {
       failure = error;
     }
@@ -350,7 +358,7 @@ class _Session {
 
   /// The last position read, and the last one the server has.
   DevicePosition? latest;
-  DevicePosition? lastSent;
+  SharedPosition? last;
 
   bool hidden = false;
 

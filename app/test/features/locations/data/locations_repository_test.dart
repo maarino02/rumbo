@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:rumbo/features/locations/data/locations_repository.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
 import 'package:rumbo/features/locations/domain/location_failure.dart';
+import 'package:rumbo/features/locations/domain/on_the_way.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
