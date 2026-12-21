@@ -6,6 +6,10 @@
     <!-- What the user sees in the settings of the system. -->
     <string name="events_channel_name">Quedadas</string>
     <string name="events_channel_description">Votaciones y gente que se une a tus quedadas</string>
+    <!-- The notification of the trip (TripNotification), while the position is shared. -->
+    <string name="trip_channel_id" translatable="false">trip</string>
+    <string name="trip_channel_name">En camino</string>
+    <string name="trip_channel_description">Tu llegada, mientras compartes tu ubicación</string>
     <!-- The seed color of lib/app/theme.dart. -->
     <color name="notification_accent">#E65100</color>
 </resources>

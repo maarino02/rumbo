@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:rumbo/features/locations/domain/live_location.dart';
+import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/domain/traveller.dart';
 import 'package:rumbo/features/locations/presentation/location_texts.dart';
 import 'package:rumbo/features/places/domain/place.dart';
@@ -66,6 +67,22 @@ void main() {
         'Ha llegado',
       );
     });
+  });
+
+  test('tripText', () {
+    final shared = DateTime(2027, 1, 15, 20);
+    String text(LiveLocation location, [Place? place = _place]) =>
+        tripText(location, place, TravelMode.driving);
+
+    expect(
+      text(testLocation(updatedAt: shared)),
+      'Llegas a las 20:10 · 850 m · En coche',
+    );
+    final withoutRoute = testLocation(updatedAt: shared, eta: null);
+    expect(text(withoutRoute), 'A 2,0 km en línea recta · En coche');
+    expect(text(withoutRoute, null), 'De camino · En coche');
+    // 78 m away.
+    expect(text(testLocation(latitude: 40.4341)), 'Has llegado');
   });
 
   test('formatDistance', () {

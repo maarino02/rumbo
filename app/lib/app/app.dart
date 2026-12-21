@@ -5,6 +5,7 @@ import 'package:rumbo/app/push_listener.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/app/sharing_banner.dart';
 import 'package:rumbo/app/theme.dart';
+import 'package:rumbo/features/locations/presentation/trip_status_sync.dart';
 
 /// Root widget of the app.
 ///
@@ -16,6 +17,8 @@ class RumboApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    // Only to keep it running: it never changes, so it draws nothing again.
+    ref.watch(tripStatusSyncProvider);
     return MaterialApp.router(
       title: 'Rumbo',
       theme: buildTheme(Brightness.light),
