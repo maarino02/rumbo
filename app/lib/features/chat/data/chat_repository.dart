@@ -44,26 +44,30 @@ class ChatRepository {
         final rows = await query
             .order('id', ascending: false)
             .limit(pageSize + 1);
+        final messages = rows.take(pageSize).map(Message.fromJson).toList();
         return MessagesPage(
-          messages: rows.take(pageSize).map(Message.fromJson).toList(),
-          hasOlder: rows.length > pageSize,
+          messages: messages,
+          from: rows.length > pageSize ? messages.last.id : null,
         );
       });
 
-  /// The messages of an event from the one with the id [oldest], newest
-  /// first: what is on screen, as it is now. If there are more than
-  /// [maxReloaded], the oldest ones are left out.
-  Future<List<Message>> fetchFrom(String eventId, {required int oldest}) =>
-      _guard(() async {
-        final rows = await _client
-            .from('messages')
-            .select(_columns)
-            .eq('event_id', eventId)
-            .gte('id', oldest)
-            .order('id', ascending: false)
-            .limit(maxReloaded);
-        return rows.map(Message.fromJson).toList();
-      });
+  /// The messages of an event from the id [from] on, or the whole chat if it
+  /// is `null`: what a [MessagesPage] has, as it is now. If there are more
+  /// than [maxReloaded], the oldest ones are left out.
+  Future<MessagesPage> fetchFrom(String eventId, int? from) => _guard(() async {
+    var query = _client
+        .from('messages')
+        .select(_columns)
+        .eq('event_id', eventId);
+    if (from != null) query = query.gte('id', from);
+    final rows = await query.order('id', ascending: false).limit(maxReloaded);
+    final messages = rows.map(Message.fromJson).toList();
+    return MessagesPage(
+      messages: messages,
+      // A full answer may have been cut.
+      from: rows.length == maxReloaded ? messages.last.id : from,
+    );
+  });
 
   /// The changes to the chat of an event, as they happen, starting with
   /// [ChatSubscribed]. See [realtimeChanges].

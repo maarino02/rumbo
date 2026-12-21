@@ -1,25 +1,31 @@
 import 'package:flutter/foundation.dart';
 import 'package:rumbo/features/chat/domain/message.dart';
 
-/// Some consecutive messages of a chat, newest first.
+/// The messages of a chat from one of them on, newest first.
 @immutable
 class MessagesPage {
-  const MessagesPage({required this.messages, required this.hasOlder});
+  const MessagesPage({required this.messages, required this.from});
 
   final List<Message> messages;
 
-  /// Whether there are messages before the last one of [messages].
-  final bool hasOlder;
+  /// Every message with this id or a greater one is in [messages], and there
+  /// are older ones that are not. `null` if the whole chat is here.
+  ///
+  /// The message with this id may be gone: deleting it changes nothing about
+  /// what was loaded.
+  final int? from;
+
+  bool get hasOlder => from != null;
 
   @override
   bool operator ==(Object other) =>
       other is MessagesPage &&
       listEquals(other.messages, messages) &&
-      other.hasOlder == hasOlder;
+      other.from == from;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(messages), hasOlder);
+  int get hashCode => Object.hash(Object.hashAll(messages), from);
 
   @override
-  String toString() => 'MessagesPage($messages, hasOlder: $hasOlder)';
+  String toString() => 'MessagesPage($messages, from: $from)';
 }

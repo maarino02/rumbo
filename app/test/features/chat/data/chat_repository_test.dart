@@ -109,6 +109,7 @@ void main() {
 
       expect(page.messages, hasLength(50));
       expect(page.messages.last.id, 31);
+      expect(page.from, 31);
       expect(page.hasOlder, isTrue);
     });
 
@@ -129,19 +130,41 @@ void main() {
     });
   });
 
-  test('fetchFrom asks for everything from a message, that one too', () async {
-    serve((request) async => _json(request, _rows(from: 9, count: 2)));
+  group('fetchFrom', () {
+    test('asks for everything from an id, that one too', () async {
+      serve((request) async => _json(request, _rows(from: 9, count: 1)));
 
-    final messages = await repository.fetchFrom(_eventId, oldest: 8);
+      // Message 8 was deleted: the page still starts there.
+      final page = await repository.fetchFrom(_eventId, 8);
 
-    expect(requests.single.url.queryParameters, {
-      'select': _select,
-      'event_id': 'eq.$_eventId',
-      'id': 'gte.8',
-      'order': 'id.desc.nullslast',
-      'limit': '1000',
+      expect(requests.single.url.queryParameters, {
+        'select': _select,
+        'event_id': 'eq.$_eventId',
+        'id': 'gte.8',
+        'order': 'id.desc.nullslast',
+        'limit': '1000',
+      });
+      expect(page.messages.map((m) => m.id), [9]);
+      expect(page.from, 8);
     });
-    expect(messages.map((m) => m.id), [9, 8]);
+
+    test('without an id, asks for the whole chat', () async {
+      serve((request) async => _json(request, _rows(from: 2, count: 2)));
+
+      final page = await repository.fetchFrom(_eventId, null);
+
+      expect(requests.single.url.queryParameters, isNot(contains('id')));
+      expect(page.messages, hasLength(2));
+      expect(page.hasOlder, isFalse);
+    });
+
+    test('a full answer starts at its oldest message', () async {
+      serve((request) async => _json(request, _rows(from: 3000, count: 1000)));
+
+      final page = await repository.fetchFrom(_eventId, 8);
+
+      expect(page.from, 2001);
+    });
   });
 
   group('send', () {
