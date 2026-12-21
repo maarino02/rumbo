@@ -22,6 +22,11 @@ abstract class LiveNotifier<T extends Object, C extends Object>
   /// it instead of fetching at the same time.
   Future<void>? _reloading;
 
+  /// The reload that is running, if any: it will replace the data. A notifier
+  /// that changes the data in other ways has to wait for it.
+  @protected
+  Future<void>? get reloading => _reloading;
+
   /// Opens the subscription. Called while building, so it can `ref.watch`.
   @protected
   Stream<C> watchChanges();

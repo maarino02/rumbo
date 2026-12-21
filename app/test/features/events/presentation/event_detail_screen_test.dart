@@ -146,6 +146,8 @@ void main() {
   testWidgets('changing the answer updates the members', (tester) async {
     await openEvent(tester);
 
+    await tester.ensureVisible(_answer('Quizá'));
+    await tester.pumpAndSettle();
     await tester.tap(_answer('Quizá'));
     await tester.pumpAndSettle();
 
@@ -157,6 +159,8 @@ void main() {
     await openEvent(tester);
     events.failure = EventFailure.network;
 
+    await tester.ensureVisible(_answer('No voy'));
+    await tester.pumpAndSettle();
     await tester.tap(_answer('No voy'));
     await tester.pumpAndSettle();
 

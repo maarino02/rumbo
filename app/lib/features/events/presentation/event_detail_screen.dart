@@ -10,6 +10,8 @@ import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/chat/presentation/chat_card.dart';
+import 'package:rumbo/features/chat/presentation/chat_provider.dart';
 import 'package:rumbo/features/events/data/events_repository.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
@@ -18,6 +20,7 @@ import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_not_found.dart';
 import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
 import 'package:rumbo/features/events/presentation/invitation.dart';
@@ -54,7 +57,7 @@ class EventDetailScreen extends ConsumerWidget {
           // Deleted, removed from it or never existed: RLS does not tell
           // these apart, and neither does the screen. Before the value: an
           // error after a value keeps it, as the event was on screen.
-          AsyncError(error: EventFailure.notFound) => const _NotFound(),
+          AsyncError(error: EventFailure.notFound) => const EventNotFound(),
           AsyncValue(:final value?) => RefreshIndicator(
             // All the requests at once; the indicator spins until they end.
             onRefresh: () => Future.wait([
@@ -63,6 +66,7 @@ class EventDetailScreen extends ConsumerWidget {
               ref.read(eventProvider(eventId).notifier).reload(),
               ref.read(eventMembersProvider(eventId).notifier).reload(),
               ref.read(eventPollsProvider(eventId).notifier).reload(),
+              ref.read(chatProvider(eventId).notifier).reload(),
               // Only used while the window is open.
               if (LocationWindow.of(value)
                       ?.isOpenAt(ref.read(clockProvider)()) ??
@@ -301,6 +305,7 @@ class _EventContent extends ConsumerWidget {
         if (description != null)
           ListTile(leading: const Icon(Icons.notes), title: Text(description)),
         OnMyWayCard(event: event, members: members.value ?? const []),
+        ChatCard(eventId: event.id, members: members.value),
         EventPolls(
           eventId: event.id,
           organizerId: event.organizerId,
@@ -549,33 +554,6 @@ class _RemoveMemberButton extends ConsumerWidget {
         SnackBar(content: Text(eventFailureMessage(failure))),
       );
     }
-  }
-}
-
-class _NotFound extends StatelessWidget {
-  const _NotFound();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Esta quedada no existe o ya no tienes acceso.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => context.go(AppRoutes.home),
-              child: const Text('Volver al inicio'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 
