@@ -48,6 +48,8 @@ only the last position is stored and it is deleted automatically when the event 
     changes, is cancelled or is about to start
   - [ADR-0009](docs/adr/0009-chat-notifications.md): Tell about new chat messages once,
     without their text
+  - [ADR-0010](docs/adr/0010-repeat-an-event.md): Repeat an event and invite whoever was in
+    it
 - [Install on an iPhone](docs/ios-install.md): build and sign the iOS app with a free
   Apple Account
 
