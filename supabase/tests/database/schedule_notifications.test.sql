@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(18);
 
 -- Setup (as postgres) ---------------------------------------------------------------------
 
@@ -60,6 +60,14 @@ select results_eq(
   'With something waiting, the function is called with the secret'
 );
 
+update public.notifications set seen_at = now();
+
+select is(
+  private.request_notifications_run(), null,
+  'What has been seen inside the app does not call the function'
+);
+
+update public.notifications set seen_at = null;
 update public.notifications set claimed_at = now();
 
 select isnt(

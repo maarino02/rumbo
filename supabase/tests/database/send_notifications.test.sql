@@ -9,7 +9,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(21);
 
 -- Setup (as postgres) ---------------------------------------------------------------------
 
@@ -203,6 +203,23 @@ select is(
    where id = 'cccccccc-0000-0000-0000-000000000008'),
   null, 'A reminder of an event that has started is not taken'
 );
+
+-- Seen before it was sent -----------------------------------------------------------------
+
+delete from public.notifications;
+-- Luis was reading the chat when Carla wrote, so the app marked it as seen at once.
+insert into public.notifications (id, user_id, event_id, kind, created_at, seen_at) values
+  ('cccccccc-0000-0000-0000-000000000009', '22222222-2222-2222-2222-222222222222',
+    'eeeeeeee-0000-0000-0000-000000000001', 'chat_message', now() - interval '1 minute',
+    now());
+set local role service_role;
+
+select is_empty(
+  $$ select * from public.claim_notifications() $$,
+  'What the recipient has already seen inside the app is not sent'
+);
+
+reset role;
 
 -- Privileges ------------------------------------------------------------------------------
 
