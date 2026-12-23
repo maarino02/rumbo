@@ -66,6 +66,10 @@ Deno.test("reminds without saying how long is left", () => {
   );
 });
 
+Deno.test("tells about new messages without their text", () => {
+  assertEquals(bodyOf({ kind: "chat_message" }), "Mensajes nuevos en el chat");
+});
+
 Deno.test("still says something about a kind it does not know", () => {
   const kind = "added_later" as ClaimedNotification["kind"];
   assertEquals(bodyOf({ kind }), "Hay novedades");
