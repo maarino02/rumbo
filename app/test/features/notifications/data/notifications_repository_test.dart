@@ -99,6 +99,8 @@ void main() {
       final query = requests.first.url.queryParameters;
       expect(requests.first.url.path, '/rest/v1/notifications');
       expect(query['seen_at'], 'is.null');
+      // The number of unread messages tells about the chat.
+      expect(query['kind'], 'neq.chat_message');
       expect(query['created_at'], 'gte.2027-01-08T19:00:00.000Z');
       expect(query['order'], 'created_at.asc.nullslast');
       expect(
@@ -224,14 +226,18 @@ void main() {
       expect(requests, isEmpty);
     });
 
-    test('markEventSeen marks the unseen ones of the event', () async {
-      await repository.markEventSeen('event-1');
+    test(
+      'markEventSeen marks the unseen ones of the event, but the chat',
+      () async {
+        await repository.markEventSeen('event-1');
 
-      expect(requests.single.method, 'PATCH');
-      expect(requests.single.url.queryParameters, {
-        'event_id': 'eq.event-1',
-        'seen_at': 'is.null',
-      });
-    });
+        expect(requests.single.method, 'PATCH');
+        expect(requests.single.url.queryParameters, {
+          'event_id': 'eq.event-1',
+          'kind': 'neq.chat_message',
+          'seen_at': 'is.null',
+        });
+      },
+    );
   });
 }

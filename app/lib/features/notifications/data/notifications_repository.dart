@@ -33,6 +33,8 @@ class NotificationsRepository {
               'polls(kind, closed_at, winning_option_id)',
             )
             .isFilter('seen_at', null)
+            // The number of unread messages already tells about the chat.
+            .neq('kind', NotificationKind.chatMessage.dbValue)
             .gte('created_at', since.toUtc().toIso8601String())
             // Without `ascending`, the SDK sorts newest first.
             .order('created_at', ascending: true);
@@ -110,11 +112,13 @@ class NotificationsRepository {
   }
 
   /// Marks as seen everything about an event: the user is looking at it.
+  /// Except the chat, which is only seen when it is opened (ADR-0009).
   Future<void> markEventSeen(String eventId) => _guard(
     () => _client
         .from('notifications')
         .update(_seen())
         .eq('event_id', eventId)
+        .neq('kind', NotificationKind.chatMessage.dbValue)
         .isFilter('seen_at', null),
   );
 

@@ -3,6 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/chat/domain/chat_unread.dart';
+import 'package:rumbo/features/chat/presentation/chat_unread_badge.dart';
+import 'package:rumbo/features/chat/presentation/chat_unread_provider.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/my_events.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
@@ -21,8 +24,12 @@ class MyEventsList extends ConsumerWidget {
     return switch (events) {
       AsyncValue(:final value?) => RefreshIndicator(
         // ref.refresh invalidates the provider and returns its new future;
-        // the indicator spins until that future completes.
-        onRefresh: () => ref.refresh(myEventsProvider.future),
+        // the indicator spins until that future and the unread messages are
+        // loaded. `.wait` waits for both, like `Promise.all` in JavaScript.
+        onRefresh: () => (
+          ref.refresh(myEventsProvider.future),
+          ref.read(chatUnreadProvider.notifier).reload(),
+        ).wait,
         child: value.isEmpty
             ? const _NoEvents()
             : _Sections(groupMyEvents(value, DateTime.now())),
@@ -92,7 +99,7 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-class _EventTile extends StatelessWidget {
+class _EventTile extends ConsumerWidget {
   const _EventTile({
     required this.event,
     required this.isOrganizer,
@@ -104,9 +111,30 @@ class _EventTile extends StatelessWidget {
   final DateTime now;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final placeName = event.place?.name;
+    // `select`: this tile only builds again when its own chat changes.
+    final chat = ref.watch(
+      chatUnreadProvider.select(
+        (counts) => counts.value?[event.id] ?? ChatUnread.none,
+      ),
+    );
+    final label = event.isCancelled
+        ? Text(
+            'Cancelada',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          )
+        : isOrganizer
+        ? Text(
+            'Organizas tú',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          )
+        : null;
     return ListTile(
       title: Text(event.title),
       subtitle: Text(
@@ -122,21 +150,16 @@ class _EventTile extends StatelessWidget {
       ),
       isThreeLine: placeName != null,
       onTap: () => context.go(AppRoutes.event(event.id)),
-      trailing: event.isCancelled
-          ? Text(
-              'Cancelada',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            )
-          : isOrganizer
-          ? Text(
-              'Organizas tú',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            )
-          : null,
+      trailing: chat.unread == 0
+          ? label
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 16,
+              children: [
+                ?label,
+                ChatUnreadBadge(chat: chat),
+              ],
+            ),
     );
   }
 }

@@ -1,23 +1,27 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
+import 'package:rumbo/features/chat/domain/chat_unread.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_chat_reads_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
 
 void main() {
   late FakeAuthRepository auth;
   late FakeEventsRepository events;
+  late FakeChatReadsRepository reads;
 
   setUp(() {
     auth = FakeAuthRepository(user: testUser);
     events = FakeEventsRepository();
+    reads = FakeChatReadsRepository();
   });
   tearDown(() => auth.close());
 
   Future<void> openHome(WidgetTester tester) =>
-      pumpAppAt(tester, auth, events: events);
+      pumpAppAt(tester, auth, events: events, chatReads: reads);
 
   testWidgets('shows the events in their sections', (tester) async {
     // Dates far from today, so the test does not depend on when it runs.
@@ -136,6 +140,49 @@ void main() {
     );
   });
 
+  testWidgets('shows the unread messages of each chat, grey when muted', (
+    tester,
+  ) async {
+    events.events = [
+      testEvent(id: '1', title: 'Cena'),
+      testEvent(id: '2', title: 'Cine', organizerId: 'user-2'),
+      testEvent(id: '3', title: 'Bolos', organizerId: 'user-2'),
+    ];
+    reads.counts.addAll({
+      '1': const ChatUnread(unread: 3, muted: false),
+      '2': const ChatUnread(unread: 100, muted: true),
+      '3': const ChatUnread(unread: 0, muted: false),
+    });
+    await openHome(tester);
+
+    // ListTile merges what it holds into one label for screen readers.
+    expect(
+      find.bySemanticsLabel(
+        RegExp(r'^Cena\n.*3 mensajes sin leer$', dotAll: true),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(
+        RegExp(
+          r'^Cine\n.*99\+ mensajes sin leer, chat silenciado$',
+          dotAll: true,
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The organizer's label is still there, next to the number.
+    expect(find.text('Organizas tú'), findsOneWidget);
+    expect(find.byType(Badge), findsNWidgets(2));
+    final muted = tester.widget<Badge>(
+      find.ancestor(of: find.text('99+'), matching: find.byType(Badge)),
+    );
+    expect(
+      muted.backgroundColor,
+      Theme.of(tester.element(find.text('99+'))).colorScheme.outline,
+    );
+  });
+
   testWidgets('says so when there are no events', (tester) async {
     await openHome(tester);
 
@@ -171,6 +218,8 @@ void main() {
 
     expect(events.fetches, 2);
     expect(find.text('Cena'), findsOneWidget);
+    // And the unread messages, which are not in real time either.
+    expect(reads.calls.where((call) => call == 'counts'), hasLength(2));
   });
 
   testWidgets('fetches the events of the new user after a sign-in', (

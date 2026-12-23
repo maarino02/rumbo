@@ -162,6 +162,8 @@ class _NewsSheet extends StatelessWidget {
     NotificationKind.eventChanged => Icons.edit_calendar_outlined,
     NotificationKind.eventCancelled => Icons.event_busy,
     NotificationKind.eventReminder => Icons.alarm,
+    // Not among the news, but the switch has to cover it.
+    NotificationKind.chatMessage => Icons.chat_bubble_outline,
   };
 
   @override

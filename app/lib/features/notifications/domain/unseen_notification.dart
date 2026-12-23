@@ -7,7 +7,11 @@ enum NotificationKind {
   memberJoined('member_joined'),
   eventChanged('event_changed'),
   eventCancelled('event_cancelled'),
-  eventReminder('event_reminder');
+  eventReminder('event_reminder'),
+
+  /// New messages in the chat. Not among the news: the number of unread
+  /// messages tells about them.
+  chatMessage('chat_message');
 
   const NotificationKind(this.dbValue);
 
