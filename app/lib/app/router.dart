@@ -8,8 +8,10 @@ import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_user.dart';
 import 'package:rumbo/features/auth/presentation/auth_callback_screen.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/auth/presentation/forgot_password_screen.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/auth/presentation/magic_link_screen.dart';
+import 'package:rumbo/features/auth/presentation/new_password_screen.dart';
 import 'package:rumbo/features/auth/presentation/register_screen.dart';
 import 'package:rumbo/features/chat/presentation/chat_screen.dart';
 import 'package:rumbo/features/events/presentation/edit_event_screen.dart';
@@ -58,6 +60,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             // Relative to the parent: 'profile', not '/profile'.
             path: AppRoutes.profile.substring(1),
             builder: (context, state) => const ProfileScreen(),
+          ),
+          GoRoute(
+            path: AppRoutes.newPassword.substring(1),
+            builder: (context, state) => const NewPasswordScreen(),
           ),
           // Before events/:id, which would otherwise take "new" as an id:
           // routes are matched in order.
@@ -132,6 +138,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => MagicLinkScreen(
           from: state.uri.queryParameters['from'],
           // `extra` is untyped (Object?): take it only if it is a String.
+          initialEmail: switch (state.extra) {
+            final String email => email,
+            _ => null,
+          },
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.forgotPassword,
+        builder: (context, state) => ForgotPasswordScreen(
           initialEmail: switch (state.extra) {
             final String email => email,
             _ => null,

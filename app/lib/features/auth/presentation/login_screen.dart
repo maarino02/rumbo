@@ -116,6 +116,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ),
               TextButton(
                 onPressed: () => context.go(
+                  AppRoutes.forgotPassword,
+                  extra: _email.text.trim(),
+                ),
+                child: const Text('¿Has olvidado tu contraseña?'),
+              ),
+              TextButton(
+                onPressed: () => context.go(
                   AppRoutes.withFrom(AppRoutes.register, widget.from),
                 ),
                 child: const Text('¿No tienes cuenta? Crea una'),

@@ -126,7 +126,7 @@ supabase start          # Postgres, Auth, Storage and the rest, with the migrati
 ```
 
 The local stack includes Supabase Studio at http://127.0.0.1:54323 and Mailpit at
-http://127.0.0.1:54324, which catches the confirmation and magic link emails.
+http://127.0.0.1:54324, which catches the confirmation, magic link and password reset emails.
 
 Polls close automatically: a pg_cron job runs every minute, also in the local stack, so
 a poll that expires while you test is closed within a minute. Another job deletes shared

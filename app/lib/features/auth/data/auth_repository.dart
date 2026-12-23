@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/config/app_config.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
@@ -129,6 +130,34 @@ class AuthRepository {
         }
       });
 
+  /// Emails a link to choose a new password. The link signs in, like the
+  /// magic link, and the router then opens [AppRoutes.newPassword].
+  ///
+  /// Supabase answers the same whether the email has an account or not, so
+  /// nobody can find out which emails are registered.
+  Future<void> sendPasswordReset({required String email}) => _guard(
+    () => _auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: _redirectTo(AppRoutes.newPassword),
+    ),
+  );
+
+  /// Changes the password of the signed-in user, and then signs out the
+  /// other devices: whoever knew the old password loses the account.
+  ///
+  /// Signing them out revokes their refresh tokens at once; an access token
+  /// they already have still works until it expires, within an hour. If that
+  /// second request fails, the password is changed anyway, so it is not
+  /// reported: the other sessions then end with that hour or the next sign-out.
+  Future<void> updatePassword(String password) => _guard(() async {
+    await _auth.updateUser(UserAttributes(password: password));
+    try {
+      await _auth.signOut(scope: SignOutScope.others);
+    } on AuthException {
+      // The password, which matters most, is already changed.
+    }
+  });
+
   Future<void> signIn({required String email, required String password}) =>
       _guard(
         () => _auth.signInWithPassword(email: email.trim(), password: password),
@@ -178,6 +207,7 @@ class AuthRepository {
       'email_not_confirmed' => AuthFailure.emailNotConfirmed,
       'user_already_exists' || 'email_exists' => AuthFailure.userAlreadyExists,
       'weak_password' => AuthFailure.weakPassword,
+      'same_password' => AuthFailure.samePassword,
       'email_address_invalid' ||
       'validation_failed' => AuthFailure.invalidEmail,
       'over_email_send_rate_limit' ||

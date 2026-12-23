@@ -13,6 +13,8 @@ String authFailureMessage(AuthFailure failure) => switch (failure) {
     'Ya hay una cuenta con este correo. Inicia sesión.',
   AuthFailure.weakPassword =>
     'La contraseña es demasiado débil. Prueba con otra más larga.',
+  AuthFailure.samePassword =>
+    'Es la contraseña que ya tienes. Elige una distinta.',
   AuthFailure.invalidEmail => 'El correo no es válido.',
   AuthFailure.tooManyRequests =>
     'Demasiados intentos. Espera unos minutos y vuelve a probar.',

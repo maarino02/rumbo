@@ -1,7 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
@@ -72,6 +74,13 @@ class _ProfileContent extends ConsumerWidget {
               _NameForm(key: ValueKey(profile.id), profile: profile),
               const NotificationsSwitch(),
               const SizedBox(height: 32),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.password),
+                label: const Text('Cambiar contraseña'),
+                // push: "back" returns to the profile.
+                onPressed: () => context.push(AppRoutes.newPassword),
+              ),
+              const SizedBox(height: 16),
               OutlinedButton.icon(
                 icon: const Icon(Icons.logout),
                 label: const Text('Cerrar sesión'),

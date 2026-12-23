@@ -126,6 +126,20 @@ class FakeAuthRepository extends Fake implements AuthRepository {
   }
 
   @override
+  Future<void> sendPasswordReset({required String email}) async {
+    _record('sendPasswordReset', {'email': email}, null);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+  }
+
+  @override
+  Future<void> updatePassword(String password) async {
+    _record('updatePassword', {'password': password}, null);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+  }
+
+  @override
   Future<void> signOut() async => emit(null);
 
   /// Simulates a sign-in (a user) or a sign-out (`null`).
