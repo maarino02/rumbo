@@ -16,6 +16,7 @@ const _noChange = {
   'date_changed': false,
   'place_changed': false,
   'event_starts_at': null,
+  'repeat_id': null,
 };
 
 http.Response _json(http.Request request, Object? body, [int status = 200]) =>
@@ -105,13 +106,42 @@ void main() {
       expect(query['order'], 'created_at.asc.nullslast');
       expect(
         query['select'],
-        contains('polls(kind,closed_at,winning_option_id)'),
+        allOf(
+          contains('polls(kind,closed_at,winning_option_id)'),
+          contains('repeat_id'),
+        ),
       );
       expect(
         requests.skip(1).map((r) => r.url.queryParameters['id']),
         unorderedEquals(['in.("event-1","event-gone")', 'in.("user-2")']),
       );
     });
+
+    test(
+      'a repetition brings the new event, and opens its invitation',
+      () async {
+        serve(
+          (request) async => switch (request.url.path) {
+            '/rest/v1/notifications' => _json(request, [
+              {
+                ...rows.first,
+                'kind': 'event_repeated',
+                'actor_id': null,
+                'repeat_id': 'event-9',
+              },
+            ]),
+            _ => server(request),
+          },
+        );
+        final [repeated] = await repository.fetchUnseen(since: _now);
+
+        expect(repeated.kind, NotificationKind.eventRepeated);
+        // The title of the old event: the user cannot see the new one yet.
+        expect(repeated.eventTitle, 'Cena');
+        expect(repeated.repeatId, 'event-9');
+        expect(repeated.route, '/join/event-9');
+      },
+    );
 
     test('joins the names, and skips events the user cannot see', () async {
       serve(server);
@@ -226,18 +256,16 @@ void main() {
       expect(requests, isEmpty);
     });
 
-    test(
-      'markEventSeen marks the unseen ones of the event, but the chat',
-      () async {
-        await repository.markEventSeen('event-1');
+    test('markEventSeen marks the unseen ones of the event, but the chat and a '
+        'repetition', () async {
+      await repository.markEventSeen('event-1');
 
-        expect(requests.single.method, 'PATCH');
-        expect(requests.single.url.queryParameters, {
-          'event_id': 'eq.event-1',
-          'kind': 'neq.chat_message',
-          'seen_at': 'is.null',
-        });
-      },
-    );
+      expect(requests.single.method, 'PATCH');
+      expect(requests.single.url.queryParameters, {
+        'event_id': 'eq.event-1',
+        'kind': 'not.in.("chat_message","event_repeated")',
+        'seen_at': 'is.null',
+      });
+    });
   });
 }

@@ -101,11 +101,14 @@ void main() {
     });
   }
 
-  RemoteMessage about(String eventId, {String kind = 'poll_opened'}) =>
-      RemoteMessage(
-        data: {'event_id': eventId, 'kind': kind},
-        notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
-      );
+  RemoteMessage about(
+    String eventId, {
+    String kind = 'poll_opened',
+    String? repeatId,
+  }) => RemoteMessage(
+    data: {'event_id': eventId, 'kind': kind, 'repeat_id': ?repeatId},
+    notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
+  );
 
   test('received gives the messages about events, and no others', () async {
     final messages = <PushMessage>[];
@@ -133,11 +136,15 @@ void main() {
     opened.add(about('event-2', kind: 'chat_message'));
     initial.complete(about('event-1'));
     await pumpEventQueue();
-    opened.add(about('event-3'));
+    opened.add(about('event-3', kind: 'event_repeated', repeatId: 'event-4'));
     await pumpEventQueue();
 
     expect(messages.map((m) => m.eventId), ['event-1', 'event-2', 'event-3']);
-    expect(messages.map((m) => m.opensChat), [false, true, false]);
+    expect(messages.map((m) => m.route), [
+      '/events/event-1',
+      '/events/event-2/chat',
+      '/join/event-4',
+    ]);
     await subscription.cancel();
     expect(opened.hasListener, isFalse);
   });

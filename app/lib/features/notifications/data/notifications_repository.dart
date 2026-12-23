@@ -29,7 +29,7 @@ class NotificationsRepository {
             .from('notifications')
             .select(
               'id, event_id, kind, actor_id, created_at, '
-              'date_changed, place_changed, event_starts_at, '
+              'date_changed, place_changed, event_starts_at, repeat_id, '
               'polls(kind, closed_at, winning_option_id)',
             )
             .isFilter('seen_at', null)
@@ -98,6 +98,7 @@ class NotificationsRepository {
         final String value => DateTime.parse(value),
         _ => null,
       },
+      repeatId: row['repeat_id'] as String?,
     );
   }
 
@@ -112,13 +113,17 @@ class NotificationsRepository {
   }
 
   /// Marks as seen everything about an event: the user is looking at it.
-  /// Except the chat, which is only seen when it is opened (ADR-0009).
+  /// Except the chat, which is only seen when it is opened (ADR-0009), and a
+  /// repetition, which is about another event (ADR-0010).
   Future<void> markEventSeen(String eventId) => _guard(
     () => _client
         .from('notifications')
         .update(_seen())
         .eq('event_id', eventId)
-        .neq('kind', NotificationKind.chatMessage.dbValue)
+        .not('kind', 'in', [
+          NotificationKind.chatMessage.dbValue,
+          NotificationKind.eventRepeated.dbValue,
+        ])
         .isFilter('seen_at', null),
   );
 

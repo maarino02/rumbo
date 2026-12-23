@@ -140,6 +140,7 @@ class PushMessaging {
         final String eventId => PushMessage(
           eventId: eventId,
           kind: message?.data['kind'] as String?,
+          repeatId: message?.data['repeat_id'] as String?,
           title: message?.notification?.title,
           body: message?.notification?.body,
         ),

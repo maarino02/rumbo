@@ -114,10 +114,12 @@ class _PushListenerState extends ConsumerState<PushListener> {
         .currentConfiguration
         .uri
         .path;
-    // The screen of the event and its chat already change in real time.
-    if (path == AppRoutes.event(message.eventId) || path == _routeOf(message)) {
-      return;
-    }
+    // The screen of the event and its chat already change in real time. A
+    // repetition is about another event, which that screen does not show.
+    final shownThere =
+        path == message.route ||
+        (message.repeatId == null && path == AppRoutes.event(message.eventId));
+    if (shownThere) return;
     final text = [?message.title, ?message.body].join(': ');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -131,12 +133,7 @@ class _PushListenerState extends ConsumerState<PushListener> {
   }
 
   /// If the user has left the event meanwhile, its screen says so.
-  void _open(PushMessage message) =>
-      ref.read(routerProvider).go(_routeOf(message));
-
-  static String _routeOf(PushMessage message) => message.opensChat
-      ? AppRoutes.chat(message.eventId)
-      : AppRoutes.event(message.eventId);
+  void _open(PushMessage message) => ref.read(routerProvider).go(message.route);
 
   @override
   Widget build(BuildContext context) => widget.child;

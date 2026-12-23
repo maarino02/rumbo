@@ -8,7 +8,8 @@
 // A service worker cannot read the configuration of the app, so it is repeated here. A
 // test checks that it matches lib/core/config/firebase_config.dart and that the version of
 // the SDK is the one the Flutter plugin loads.
-// A tap on a notification opens its event, or the chat of the event for new messages.
+// A tap on a notification opens its event, the chat of the event for new messages, or the
+// invitation to the new event for a repetition: the same as PushMessage.route in the app.
 // Firebase has its own answer to the tap, but with a tab already open it only brings it to
 // the front, whatever it shows; and on GitHub Pages it could be the tab of another project,
 // because all of them share the domain. This listener is added before loading Firebase, so
@@ -20,10 +21,10 @@ self.addEventListener('notificationclick', (event) => {
   if (!eventId) return;
   event.stopImmediatePropagation();
   event.notification.close();
-  event.waitUntil(openEvent(eventId, data.kind ?? null));
+  event.waitUntil(openEvent(eventId, data.kind ?? null, data.repeat_id ?? null));
 });
 
-async function openEvent(eventId, kind) {
+async function openEvent(eventId, kind, repeatId) {
   // The folder of the app, one above this file.
   const app = new URL('../', self.location.href).href;
   // Uncontrolled: the tabs of the app are outside the scope of this worker.
@@ -31,11 +32,15 @@ async function openEvent(eventId, kind) {
   const tab = tabs.find(({ url }) => url.startsWith(app));
   if (!tab) {
     const event = `${app}events/${encodeURIComponent(eventId)}`;
-    return self.clients.openWindow(kind === 'chat_message' ? `${event}/chat` : event);
+    if (kind === 'chat_message') return self.clients.openWindow(`${event}/chat`);
+    if (kind === 'event_repeated' && repeatId) {
+      return self.clients.openWindow(`${app}join/${encodeURIComponent(repeatId)}`);
+    }
+    return self.clients.openWindow(event);
   }
   await tab.focus();
   // The app decides where to go, as with a tap on a phone.
-  tab.postMessage({ openEventId: eventId, openKind: kind });
+  tab.postMessage({ openEventId: eventId, openKind: kind, openRepeatId: repeatId });
 }
 
 importScripts('https://www.gstatic.com/firebasejs/13.4.0/firebase-app-compat.js');

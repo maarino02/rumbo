@@ -61,8 +61,9 @@ Future<bool> browserHasPushSubscription(String workerPath) async {
 
 /// The notifications that the user tapped while the app was open in a tab:
 /// `web/push/firebase-messaging-sw.js` brings the tab to the front and sends
-/// it the event and the kind. Without a tab it opens one at the address of the
-/// event or its chat, and there is nothing to hear here.
+/// it the event, the kind and the new event of a repetition. Without a tab it
+/// opens one at the address that [PushMessage.route] would give, and there is
+/// nothing to hear here.
 Stream<PushMessage> get browserOpened {
   late final StreamController<PushMessage> controller;
   // One function kept in a variable: each `toJS` creates a different one, and
@@ -71,12 +72,17 @@ Stream<PushMessage> get browserOpened {
     // Firebase sends its own messages the same way: those have no such field.
     if (message.data case final JSObject data
         when data.isA<JSObject>() && data.has('openEventId')) {
-      final (id, kind) = (data['openEventId'], data['openKind']);
-      if (id.isA<JSString>()) {
+      String? text(String key) => switch (data[key]) {
+        final JSAny value when value.isA<JSString>() =>
+          (value as JSString).toDart,
+        _ => null,
+      };
+      if (text('openEventId') case final id?) {
         controller.add(
           PushMessage(
-            eventId: (id! as JSString).toDart,
-            kind: kind.isA<JSString>() ? (kind! as JSString).toDart : null,
+            eventId: id,
+            kind: text('openKind'),
+            repeatId: text('openRepeatId'),
           ),
         );
       }
