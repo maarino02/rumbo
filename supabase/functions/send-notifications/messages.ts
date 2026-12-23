@@ -14,7 +14,9 @@ export interface ClaimedNotification {
     | "member_joined"
     | "event_changed"
     | "event_cancelled"
-    | "event_reminder";
+    | "event_reminder"
+    | "chat_message"
+    | "event_repeated";
   // Only for polls.
   poll_kind: PollKind | null;
   has_winner: boolean;
@@ -25,6 +27,8 @@ export interface ClaimedNotification {
   place_changed: boolean;
   // Seconds until it is of no use, or null if it has no such moment.
   expires_in_s: number | null;
+  // Only for event_repeated: the new event. event_id is the old one.
+  repeat_id: string | null;
   // Firebase Installation IDs of the recipient.
   devices: string[];
 }
@@ -55,6 +59,13 @@ export function messageBody(notification: ClaimedNotification): string {
     case "event_reminder":
       // Not how long is left: the phone may get it later.
       return "Empieza pronto. Ya puedes compartir tu ubicación";
+    case "chat_message":
+      // One for all the messages until the chat is opened, and without their text: it
+      // would go through the servers of Firebase.
+      return "Mensajes nuevos en el chat";
+    case "event_repeated":
+      // The title is the one of the new event. No date, as in the other texts.
+      return "Se repite. ¿Te apuntas?";
     default:
       // A kind added to the database after this version was deployed.
       return "Hay novedades";

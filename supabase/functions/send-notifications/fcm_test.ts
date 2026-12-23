@@ -4,6 +4,8 @@ import { buildMessage, type Push, sendPush } from "./fcm.ts";
 const PUSH: Push = {
   id: "n1",
   eventId: "e1",
+  kind: "poll_opened",
+  repeatId: null,
   title: "Cena",
   body: "Vota la fecha",
   link: "https://rumbo.test/events/e1",
@@ -58,7 +60,7 @@ Deno.test("builds a message that expires and replaces a repeated one", () => {
   assertEquals(buildMessage("device", PUSH), {
     fid: "device",
     notification: { title: "Cena", body: "Vota la fecha" },
-    data: { event_id: "e1" },
+    data: { event_id: "e1", kind: "poll_opened" },
     android: { priority: "HIGH", ttl: "3600s", notification: { tag: "n1" } },
     webpush: {
       headers: { TTL: "3600" },
@@ -74,6 +76,15 @@ Deno.test("expires earlier when it is of no use after a while", () => {
     assertEquals(message.android.ttl, `${seconds}s`);
     assertEquals(message.webpush.headers.TTL, `${seconds}`);
   }
+});
+
+Deno.test("carries the new event of a repetition", () => {
+  const message = buildMessage("device", {
+    ...PUSH,
+    kind: "event_repeated",
+    repeatId: "e2",
+  });
+  assertEquals(message.data, { event_id: "e1", kind: "event_repeated", repeat_id: "e2" });
 });
 
 Deno.test("leaves the link out when there is none", () => {

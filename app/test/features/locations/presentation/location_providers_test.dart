@@ -11,6 +11,8 @@ import 'package:rumbo/features/locations/presentation/location_providers.dart';
 import '../../../helpers/fake_locations_repository.dart';
 
 void main() {
+  // The notifiers listen to the app's lifecycle, which needs the binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeLocationsRepository repository;
   late ProviderContainer container;
   late ProviderSubscription<AsyncValue<List<LiveLocation>>> subscription;

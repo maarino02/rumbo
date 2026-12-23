@@ -120,6 +120,7 @@ void main() {
     // The default length: two hours.
     expect(created.dates.endsAt, _nextMonth(15, 22).toUtc());
     expect(created.place, const Place(name: 'Casa de Ana'));
+    expect(created.repeatedFrom, isNull);
 
     expect(find.text('Quedada creada'), findsOneWidget);
     expect(find.byType(EventFormScreen), findsNothing);
@@ -690,6 +691,64 @@ void main() {
 
         expect(events.updated!.edit, const EventEdit(dates: noDates));
       });
+    });
+  });
+
+  group('repeating', () {
+    // Three days ago at 20:00: the next one is in four days, whatever day the
+    // tests run, and the form accepts it.
+    final now = DateTime.now();
+    final lastTime = DateTime(now.year, now.month, now.day - 3, 20);
+
+    testWidgets('the menu opens the form with the event of last time', (
+      tester,
+    ) async {
+      events.events = [
+        testEvent(startsAt: lastTime.toUtc(), place: _plazaMayor),
+      ];
+      await pumpAppAt(
+        tester,
+        auth,
+        events: events,
+        location: '/events/event-1',
+      );
+      await _tap(tester, find.byTooltip('Más opciones'));
+      await _tap(tester, find.text('Repetir quedada'));
+
+      expect(currentLocation(tester).path, '/events/new');
+      expect(currentLocation(tester).queryParameters, {'repeat': 'event-1'});
+      // The title of the screen and the one of the event, in its field.
+      expect(find.text('Repetir quedada'), findsOneWidget);
+      expect(find.widgetWithText(TextFormField, 'Cena'), findsOneWidget);
+
+      await _tap(tester, find.text('Crear quedada'));
+      final created = events.created!;
+      expect(created.repeatedFrom, 'event-1');
+      expect(created.title, 'Cena');
+      expect(created.place, _plazaMayor);
+      final next = DateTime(now.year, now.month, now.day + 4, 20);
+      expect(created.dates.startsAt, next.toUtc());
+      expect(created.dates.endsAt, next.add(const Duration(hours: 2)).toUtc());
+      expect(
+        find.text('Quedada creada. Avisaremos a los de la última vez.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('only its organizer can repeat it', (tester) async {
+      events.events = [testEvent(organizerId: 'user-2')];
+      await pumpAppAt(
+        tester,
+        auth,
+        events: events,
+        location: '/events/new?repeat=event-1',
+      );
+
+      expect(
+        find.text('Solo quien organiza la quedada puede repetirla.'),
+        findsOneWidget,
+      );
+      expect(find.byType(EventFormScreen), findsNothing);
     });
   });
 }

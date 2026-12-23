@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/features/chat/domain/chat_change.dart';
 import 'package:rumbo/features/chat/domain/chat_failure.dart';
+import 'package:rumbo/features/chat/domain/chat_unread.dart';
 import 'package:rumbo/features/chat/domain/message.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
@@ -16,6 +17,7 @@ import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
 import '../../../helpers/fake_auth_repository.dart';
+import '../../../helpers/fake_chat_reads_repository.dart';
 import '../../../helpers/fake_chat_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
 
@@ -23,6 +25,7 @@ void main() {
   late FakeAuthRepository auth;
   late FakeEventsRepository events;
   late FakeChatRepository chat;
+  late FakeChatReadsRepository reads;
 
   final now = DateTime(2027, 1, 15, 21);
 
@@ -49,6 +52,7 @@ void main() {
       ),
     ];
     chat = FakeChatRepository();
+    reads = FakeChatReadsRepository();
   });
   tearDown(() => auth.close());
 
@@ -57,6 +61,7 @@ void main() {
     auth,
     events: events,
     chat: chat,
+    chatReads: reads,
     location: '/events/event-1$path',
     overrides: [clockProvider.overrideWithValue(() => now)],
   );
@@ -270,6 +275,103 @@ void main() {
 
       expect(chat.reads, ['latest', 'before 81', 'before 31']);
       expect(find.text('Mensaje 1'), findsOneWidget);
+    });
+  });
+
+  group('what has been read', () {
+    /// The ids marked as read, in order.
+    List<String> marked() => [
+      for (final call in reads.calls)
+        if (call.startsWith('read ')) call,
+    ];
+
+    void lifecycle(WidgetTester tester, List<AppLifecycleState> states) {
+      for (final state in states) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+    }
+
+    testWidgets('opening the chat marks it up to the newest message', (
+      tester,
+    ) async {
+      chat.messages.addAll([message(1, 'Hola'), message(2, '¿Venís?')]);
+      await open(tester);
+      expect(marked(), ['read event-1 2']);
+    });
+
+    testWidgets('a new message on screen is marked too', (tester) async {
+      chat.messages.add(message(1, 'Hola'));
+      await open(tester);
+      chat.emit(MessageAdded(message(2, '¿Venís?')));
+      await tester.pumpAndSettle();
+      expect(marked(), ['read event-1 1', 'read event-1 2']);
+    });
+
+    testWidgets('with the app hidden, only when it comes back', (tester) async {
+      chat.messages.add(message(1, 'Hola'));
+      await open(tester);
+      lifecycle(tester, [AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      // Also in the server: coming back loads the chat again.
+      final second = message(2, '¿Venís?');
+      chat
+        ..messages.add(second)
+        ..emit(MessageAdded(second));
+      await tester.pumpAndSettle();
+      expect(marked(), ['read event-1 1']);
+
+      lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]);
+      await tester.pumpAndSettle();
+      expect(marked(), ['read event-1 1', 'read event-1 2']);
+    });
+
+    testWidgets('the ones waiting behind the button, once it is tapped', (
+      tester,
+    ) async {
+      chat.messages.addAll([
+        for (var id = 1; id <= 40; id++) message(id, 'Mensaje $id'),
+      ]);
+      await open(tester);
+      await scrollUp(tester);
+      chat.emit(MessageAdded(message(41, 'Nuevo')));
+      await tester.pumpAndSettle();
+      expect(marked(), ['read event-1 40']);
+
+      await tester.tap(find.text('1 mensaje nuevo'));
+      await tester.pumpAndSettle();
+      expect(marked(), ['read event-1 40', 'read event-1 41']);
+    });
+
+    testWidgets('the chat can be muted and unmuted', (tester) async {
+      await open(tester);
+      await tester.tap(find.byTooltip('Silenciar chat'));
+      await tester.pumpAndSettle();
+      expect(reads.calls.last, 'mute event-1 true');
+      expect(
+        find.text('Chat silenciado. Seguirás recibiendo los demás avisos.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Activar avisos del chat'));
+      await tester.pumpAndSettle();
+      expect(reads.calls.last, 'mute event-1 false');
+      expect(find.text('Avisos del chat activados.'), findsOneWidget);
+    });
+
+    testWidgets('a failure to mute is reported and undone', (tester) async {
+      await open(tester);
+      reads.failure = ChatFailure.network;
+      await tester.tap(find.byTooltip('Silenciar chat'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'No hay conexión con el servidor. Comprueba tu conexión a internet.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Silenciar chat'), findsOneWidget);
     });
   });
 
@@ -586,6 +688,33 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(currentLocation(tester).path, '/events/event-1');
+    });
+
+    testWidgets('shows how many are unread, in bold', (tester) async {
+      chat.messages.addAll([message(1, 'Hola'), message(2, 'Llego tarde')]);
+      reads.counts['event-1'] = const ChatUnread(unread: 2, muted: false);
+      await open(tester, '');
+      await tester.ensureVisible(find.text('Chat'));
+
+      expect(find.text('2'), findsOneWidget);
+      final summary = tester.widget<Text>(find.text('Luis: Llego tarde'));
+      expect(summary.style?.fontWeight, FontWeight.bold);
+    });
+
+    testWidgets('a message of someone else loads the numbers again', (
+      tester,
+    ) async {
+      chat.messages.add(message(1, 'Hola'));
+      await open(tester, '');
+      reads.calls.clear();
+
+      chat.emit(MessageAdded(message(2, 'Vale', userId: testUser.id)));
+      await tester.pumpAndSettle();
+      expect(reads.calls, isEmpty);
+
+      chat.emit(MessageAdded(message(3, 'Genial')));
+      await tester.pumpAndSettle();
+      expect(reads.calls, ['counts']);
     });
 
     testWidgets('shows the day of an older message', (tester) async {

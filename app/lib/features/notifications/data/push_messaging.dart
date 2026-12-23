@@ -109,11 +109,11 @@ class PushMessaging {
     yield* _aboutEvents(_onMessage);
   }
 
-  /// The events whose notification the user taps, starting with the one that
-  /// opened the app, if any.
-  Stream<String> openedEvents() async* {
+  /// The notifications that the user taps, starting with the one that opened
+  /// the app, if any.
+  Stream<PushMessage> opened() async* {
     if (kIsWeb) {
-      yield* browserOpenedEvents;
+      yield* browserOpened;
       return;
     }
     // Listened to before asking for the first one, so none is lost meanwhile.
@@ -121,10 +121,10 @@ class PushMessaging {
     final subscription = _onMessageOpenedApp.listen(later.add);
     try {
       final first = await _guard((messaging) => messaging.getInitialMessage());
-      if (_toPushMessage(first) case final message?) yield message.eventId;
+      if (_toPushMessage(first) case final message?) yield message;
       // `yield*` and not a loop with `await for`, which would not notice that
       // nobody listens any more until the next message.
-      yield* _aboutEvents(later.stream).map((message) => message.eventId);
+      yield* _aboutEvents(later.stream);
     } finally {
       await subscription.cancel();
     }
@@ -139,6 +139,8 @@ class PushMessaging {
       switch (message?.data['event_id']) {
         final String eventId => PushMessage(
           eventId: eventId,
+          kind: message?.data['kind'] as String?,
+          repeatId: message?.data['repeat_id'] as String?,
           title: message?.notification?.title,
           body: message?.notification?.body,
         ),

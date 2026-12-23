@@ -41,8 +41,22 @@ void main() {
   test('the service worker and the app agree on their message', () {
     final app = File('lib/features/notifications/data/browser_push_web.dart')
         .readAsStringSync();
-    expect(worker.readAsStringSync(), contains('{ openEventId: eventId }'));
-    expect(app, contains("data['openEventId']"));
+    final code = worker.readAsStringSync();
+    expect(
+      code,
+      contains(
+        '{ openEventId: eventId, openKind: kind, openRepeatId: repeatId }',
+      ),
+    );
+    for (final key in ['openEventId', 'openKind', 'openRepeatId']) {
+      expect(app, contains("text('$key')"), reason: key);
+    }
+    // The same kinds and addresses as the function that sends them, and as
+    // PushMessage.route.
+    expect(code, contains("kind === 'chat_message'"));
+    expect(code, contains(r'`${event}/chat`'));
+    expect(code, contains("kind === 'event_repeated'"));
+    expect(code, contains(r'`${app}join/'));
   });
 
   test('Android uses the same project, with the id of the app', () {

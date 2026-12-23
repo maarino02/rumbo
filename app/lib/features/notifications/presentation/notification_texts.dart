@@ -49,6 +49,8 @@ String notificationText(UnseenNotification notification) {
     NotificationKind.eventCancelled => 'Se ha cancelado',
     NotificationKind.eventReminder =>
       'Empieza pronto. Ya puedes compartir tu ubicación',
+    NotificationKind.chatMessage => 'Mensajes nuevos en el chat',
+    NotificationKind.eventRepeated => 'Se repite. ¿Te apuntas?',
   };
 }
 

@@ -141,7 +141,9 @@ class EventsRepository {
     }
   }
 
-  /// Creates an event organized by the user and returns it.
+  /// Creates an event organized by the user and returns it. With
+  /// [repeatedFrom], it repeats that event, which the user must organize: its
+  /// members are told (ADR-0010).
   ///
   /// Only the columns the user may write are sent: the organizer and the
   /// invitation code come from the database.
@@ -150,10 +152,14 @@ class EventsRepository {
     String? description,
     EventDates dates = noDates,
     Place? place,
+    String? repeatedFrom,
   }) => _guard(() async {
     final row = await _client
         .from('events')
-        .insert(_editableColumns(title, description, dates, place))
+        .insert({
+          ..._editableColumns(title, description, dates, place),
+          'repeated_from': ?repeatedFrom,
+        })
         .select(_eventColumns)
         .single();
     return Event.fromJson(row);
@@ -224,6 +230,13 @@ class EventsRepository {
         ? null
         : EventPreview.fromJson(rows.first as Map<String, dynamic>);
   });
+
+  /// The invitation code of the repetition [eventId], for a member of the
+  /// event it repeats, or `null` if there is none for the user: cancelled, or
+  /// not theirs to join. The database does not tell these apart.
+  Future<String?> repeatInviteCode(String eventId) => _guard(
+    () => _client.rpc<String?>('event_repeat_code', params: {'eid': eventId}),
+  );
 
   /// Joins the event of the invitation [code] and returns its id. Joining an
   /// event the user already belongs to just returns the id.

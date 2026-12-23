@@ -101,8 +101,12 @@ void main() {
     });
   }
 
-  RemoteMessage about(String eventId) => RemoteMessage(
-    data: {'event_id': eventId},
+  RemoteMessage about(
+    String eventId, {
+    String kind = 'poll_opened',
+    String? repeatId,
+  }) => RemoteMessage(
+    data: {'event_id': eventId, 'kind': kind, 'repeat_id': ?repeatId},
     notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
   );
 
@@ -117,24 +121,30 @@ void main() {
     await pumpEventQueue();
 
     expect(messages.single.eventId, 'event-1');
+    expect(messages.single.kind, 'poll_opened');
     expect(messages.single.title, 'Cena');
     expect(messages.single.body, 'Vota');
   });
 
-  test('openedEvents starts with the one that opened the app, and loses none '
+  test('opened starts with the one that opened the app, and loses none '
       'meanwhile', () async {
     final initial = Completer<RemoteMessage?>();
     when(firebase.getInitialMessage).thenAnswer((_) => initial.future);
-    final events = <String>[];
-    final subscription = messaging.openedEvents().listen(events.add);
+    final messages = <PushMessage>[];
+    final subscription = messaging.opened().listen(messages.add);
     await pumpEventQueue();
-    opened.add(about('event-2'));
+    opened.add(about('event-2', kind: 'chat_message'));
     initial.complete(about('event-1'));
     await pumpEventQueue();
-    opened.add(about('event-3'));
+    opened.add(about('event-3', kind: 'event_repeated', repeatId: 'event-4'));
     await pumpEventQueue();
 
-    expect(events, ['event-1', 'event-2', 'event-3']);
+    expect(messages.map((m) => m.eventId), ['event-1', 'event-2', 'event-3']);
+    expect(messages.map((m) => m.route), [
+      '/events/event-1',
+      '/events/event-2/chat',
+      '/join/event-4',
+    ]);
     await subscription.cancel();
     expect(opened.hasListener, isFalse);
   });

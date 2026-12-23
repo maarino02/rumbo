@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/router.dart';
 import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
+import 'package:rumbo/features/chat/presentation/chat_unread_provider.dart';
 import 'package:rumbo/features/notifications/data/notifications_repository.dart';
 import 'package:rumbo/features/notifications/data/push_messaging.dart';
 import 'package:rumbo/features/notifications/domain/notifications_status.dart';
@@ -13,8 +14,8 @@ import 'package:rumbo/features/notifications/domain/push_message.dart';
 import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
 
 /// Shows the notifications that arrive while the app is in front, opens the
-/// event of the ones the user taps, and marks as seen the ones of the event on
-/// screen. It draws nothing of its own.
+/// event (or its chat) of the ones the user taps, and marks as seen the ones of
+/// the event on screen. It draws nothing of its own.
 ///
 /// Its listening is also what keeps this device registered from the start of
 /// the app: a provider only runs while something listens to it.
@@ -65,7 +66,7 @@ class _PushListenerState extends ConsumerState<PushListener> {
     void ignore(Object _) {}
     _subscriptions.addAll([
       messaging.received().listen(_show, onError: ignore),
-      messaging.openedEvents().listen(_open, onError: ignore),
+      messaging.opened().listen(_open, onError: ignore),
     ]);
   }
 
@@ -103,14 +104,22 @@ class _PushListenerState extends ConsumerState<PushListener> {
   }
 
   void _show(PushMessage message) {
+    // The numbers of unread messages are not in real time.
+    if (message.opensChat) {
+      unawaited(ref.read(chatUnreadProvider.notifier).reload());
+    }
     final path = ref
         .read(routerProvider)
         .routerDelegate
         .currentConfiguration
         .uri
         .path;
-    // The screen of the event already changes in real time.
-    if (path == AppRoutes.event(message.eventId)) return;
+    // The screen of the event and its chat already change in real time. A
+    // repetition is about another event, which that screen does not show.
+    final shownThere =
+        path == message.route ||
+        (message.repeatId == null && path == AppRoutes.event(message.eventId));
+    if (shownThere) return;
     final text = [?message.title, ?message.body].join(': ');
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -118,17 +127,13 @@ class _PushListenerState extends ConsumerState<PushListener> {
         duration: const Duration(seconds: 6),
         // With an action, it would stay until it is tapped.
         persist: false,
-        action: SnackBarAction(
-          label: 'Ver',
-          onPressed: () => _open(message.eventId),
-        ),
+        action: SnackBarAction(label: 'Ver', onPressed: () => _open(message)),
       ),
     );
   }
 
   /// If the user has left the event meanwhile, its screen says so.
-  void _open(String eventId) =>
-      ref.read(routerProvider).go(AppRoutes.event(eventId));
+  void _open(PushMessage message) => ref.read(routerProvider).go(message.route);
 
   @override
   Widget build(BuildContext context) => widget.child;

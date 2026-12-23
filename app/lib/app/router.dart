@@ -16,6 +16,7 @@ import 'package:rumbo/features/events/presentation/edit_event_screen.dart';
 import 'package:rumbo/features/events/presentation/event_detail_screen.dart';
 import 'package:rumbo/features/events/presentation/event_form_screen.dart';
 import 'package:rumbo/features/events/presentation/invite_screen.dart';
+import 'package:rumbo/features/events/presentation/join_repeat_screen.dart';
 import 'package:rumbo/features/home/presentation/home_screen.dart';
 import 'package:rumbo/features/locations/presentation/live_map_screen.dart';
 import 'package:rumbo/features/polls/domain/poll_kind.dart';
@@ -62,7 +63,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           // routes are matched in order.
           GoRoute(
             path: AppRoutes.newEvent.substring(1),
-            builder: (context, state) => const EventFormScreen(),
+            builder: (context, state) =>
+                switch (state.uri.queryParameters['repeat']) {
+                  final String eventId => RepeatEventScreen(eventId: eventId),
+                  null => const EventFormScreen(),
+                },
+          ),
+          GoRoute(
+            path: 'join/:id',
+            builder: (context, state) =>
+                JoinRepeatScreen(eventId: state.pathParameters['id']!),
           ),
           GoRoute(
             path: 'events/:id',

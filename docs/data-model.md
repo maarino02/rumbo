@@ -23,7 +23,10 @@ erDiagram
     PROFILES ||--o{ MESSAGES : "writes"
     PROFILES ||--o{ PUSH_DEVICES : "registers"
     EVENT_MEMBERS ||--o{ NOTIFICATIONS : "receives"
+    EVENT_MEMBERS ||--o| CHAT_READS : "keeps track of the chat"
     POLLS ||--o{ NOTIFICATIONS : "announces"
+    EVENTS ||--o{ EVENTS : "is repeated by"
+    EVENTS ||--o{ NOTIFICATIONS : "is offered in"
 
     PROFILES {
         uuid id PK "= auth.users.id"
@@ -45,6 +48,7 @@ erDiagram
         float8 place_lng "nullable"
         text invite_code UK
         timestamptz cancelled_at "NULL unless cancelled"
+        uuid repeated_from FK "nullable, the event it repeats"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -108,9 +112,10 @@ erDiagram
         uuid id PK
         uuid user_id FK "recipient"
         uuid event_id FK
-        text kind "poll_*, member_joined, event_*"
+        text kind "poll_*, member_joined, event_*, chat_message"
         uuid poll_id FK "nullable, only for polls"
         uuid actor_id FK "nullable, who joined"
+        uuid repeat_id FK "only for event_repeated, the new event"
         boolean date_changed "only for event_changed"
         boolean place_changed "only for event_changed"
         timestamptz event_starts_at "only for event_reminder"
@@ -118,6 +123,12 @@ erDiagram
         timestamptz claimed_at "nullable, last taken to be sent"
         timestamptz sent_at "NULL while pending"
         timestamptz seen_at "nullable"
+    }
+    CHAT_READS {
+        uuid event_id PK
+        uuid user_id PK
+        bigint last_read_id "0 = nothing read"
+        boolean muted
     }
     PUSH_DEVICES {
         uuid id PK
@@ -133,13 +144,14 @@ erDiagram
 | Entity | Purpose | Design notes |
 |---|---|---|
 | `profiles` | Public data of a user. | One row per `auth.users` row, created by a trigger on sign-up. Supabase owns `auth.users`; the app never writes to it directly. |
-| `events` | A meetup. | Date and place can be empty while a poll decides them. An event without an end time (`open_ended`) still stores one, 8 hours after the start, because the location window must close; the app does not show it. A cancelled event (`cancelled_at`) stays visible, but cannot be edited or joined. `invite_code` is a random token used in the invitation link. |
+| `events` | A meetup. | Date and place can be empty while a poll decides them. An event without an end time (`open_ended`) still stores one, 8 hours after the start, because the location window must close; the app does not show it. A cancelled event (`cancelled_at`) stays visible, but cannot be edited or joined. `invite_code` is a random token used in the invitation link. An event can repeat another one of the same organizer (`repeated_from`, [ADR-0010](adr/0010-repeat-an-event.md)): the members of the old one are told and can join with its invitation. |
 | `event_members` | Who belongs to an event. | The central table: being a member is what grants access to everything else in the event. Holds the role and the attendance answer. |
 | `polls` | A date or place vote. | At most one open poll of each kind per event, and only for what the event does not have yet. Closed by a job or by its organizer; the winner is copied to the event. |
 | `poll_options` | The choices of a poll. | Date options fill `starts_at`/`ends_at`; place options fill the place columns. They cannot change once created: that would change the meaning of the votes. |
 | `poll_votes` | A member's votes. | Approval voting: a member can vote for several options of the same poll. |
 | `live_locations` | Last known position of an attendee on the way. | One row per member and event, overwritten on every update: there is no location history. `arrived_at` is set when the attendee says they have arrived, and cleared if they share again. |
 | `messages` | Event chat. | Ordered by `id`. |
+| `chat_reads` | What each member has read of the chat of an event, and whether they muted it ([ADR-0009](adr/0009-chat-notifications.md)). | One row per member and event, private to that member and not published in real time. `last_read_id` is the newest message read: the ids are sequential. |
 | `notifications` | What a member has to be told: the outbox of [ADR-0005](adr/0005-push-notifications.md). | One row per recipient, written by triggers in the same transaction as the change, or by a job for the reminders ([ADR-0008](adr/0008-alerts-about-an-event.md)). Only ids: the text is written when it is sent. |
 | `push_devices` | Installations of the app that receive push notifications. | Android and web only (FCM); devices without push show the unseen `notifications` inside the app ([ADR-0006](adr/0006-news-without-push.md)). A device belongs to the last account that signed in on it. |
 
@@ -176,6 +188,10 @@ erDiagram
 | `notifications` | `CHECK` on `kind`: a poll for `poll_opened` and `poll_closed`, an actor for `member_joined`, what changed for `event_changed`, a start for `event_reminder` | Each kind has what it needs and nothing else. |
 | `notifications` | Partial `UNIQUE (event_id, user_id)` for an `event_changed` not taken to be sent | A second change joins the one that is waiting. |
 | `notifications` | Partial `UNIQUE (event_id, user_id, event_starts_at)` for `event_reminder` | One reminder per member and start, however many times the job runs. |
+| `notifications` | Partial `UNIQUE (event_id, user_id)` for an unseen `chat_message` | One chat notification per member and event until the chat is opened. |
+| `notifications` | `CHECK ((kind = 'event_repeated') = (repeat_id IS NOT NULL))`; `repeat_id REFERENCES events ON DELETE CASCADE` | A repetition says which event is new. Deleting it deletes the notification. |
+| `events` | `repeated_from REFERENCES events ON DELETE SET NULL` | Deleting the old event leaves the new one. |
+| `chat_reads` | `FOREIGN KEY (event_id, user_id) REFERENCES event_members (event_id, user_id) ON DELETE CASCADE` | Only members keep track of a chat. Leaving the event deletes the row. |
 | `push_devices` | `UNIQUE (installation_id)` | A device belongs to one account at a time. |
 | `push_devices` | `CHECK (char_length(installation_id) BETWEEN 1 AND 200)` | Bounded, but with no fixed format: Firebase can change it. |
 | `push_devices` | `CHECK (platform IN ('android', 'web'))` | Only platforms that use FCM. |
@@ -252,7 +268,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | Table | Read | Insert | Update | Delete |
 |---|---|---|---|---|
 | `profiles` | Myself, or someone I share an event with | Trigger on sign-up | Myself | Cascade from `auth.users` |
-| `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me | Organizer, unless cancelled | Organizer, if it is over, has no other members or was cancelled 24 hours ago |
+| `events` | Members (and the organizer, see below) | Any user, with `organizer_id` = me; `repeated_from` only an event I organize | Organizer, unless cancelled | Organizer, if it is over, has no other members or was cancelled 24 hours ago |
 | `event_members` | Members of the event | Not directly: trigger and `join_event()` | Myself, `rsvp` column only | Attendees only: myself (leave) or the organizer (remove) |
 | `polls` | Members | Organizer, closing in the future, only for what the event lacks, unless cancelled | — (closed by a function) | Organizer |
 | `poll_options` | Members | Organizer, while the poll is open; date options start after it closes | — | — (with their poll) |
@@ -260,6 +276,7 @@ signed-in user could also call them at `/rest/v1/rpc/<name>`. Signed-in users ha
 | `live_locations` | Members, while the window is open; my own row always | Myself, as a member, while the window is open, unless I answered `not_going` | Same as insert, position columns only | Myself, at any time |
 | `messages` | Members | Myself, as a member, at most 20 per minute | — | Myself, as a member |
 | `notifications` | Myself | — (triggers) | Myself, `seen_at` column only | — |
+| `chat_reads` | Myself | Myself, as a member | Myself, `last_read_id` and `muted` columns only | — (with the membership) |
 | `push_devices` | Myself | — (`register_device()`) | — (`register_device()`) | Myself |
 | `storage.objects` (bucket `avatars`) | Myself, or someone I share an event with | Myself, only `<my id>/avatar` | Same as insert | Myself |
 
@@ -363,10 +380,16 @@ voted in which event.
 | `cancel_event(eid)` | `security definer` function | Only for the organizer, and not once the event is over. Sets `cancelled_at`, and deletes the open polls and the positions. |
 | `notify_event_changed()` | Trigger on `events` update of the date or the place | Tells every member except who made the change, unless the event is over or a poll is closing. Deletes the reminders of another start. |
 | `notify_event_cancelled()` | Trigger on `events` update, when `cancelled_at` is set | Tells every member except the organizer, and deletes the changes and reminders of the event. |
+| `notify_chat_message()` | Trigger on `messages` insert | Tells every member except the author and who muted the chat, once until they open it. Also after the event has ended or was cancelled. |
+| `mark_chat_read(eid, up_to)` | `security invoker` function | Marks the chat as read up to a message, never backwards and never past the newest one, and its notification as seen. |
+| `set_chat_muted(eid, mute)` | `security invoker` function | Mutes or unmutes the chat for the caller. Other notifications about the event still arrive. |
+| `chat_unread_counts()` | `security invoker` function | For each event of the caller, the unread messages of others written since they joined, up to 100, and whether they muted it. |
+| `notify_event_repeated()` | Trigger on `events` insert with `repeated_from` | Tells every member of the old event except its organizer, whatever they answered. |
+| `event_repeat_code(eid)` | `security definer` function | The invitation code of a repetition, only for a member of the event it repeats, and only if it is not cancelled. `NULL` otherwise. |
 | `private.remind_upcoming_events()` | Function run by the job | Writes a reminder for the events that start in 50 to 60 minutes, to everyone but those who are not going. Returns how many. |
-| `claim_notifications(max_rows)` | `security definer` function, only for `service_role` | Takes the notifications that are waiting, from the last hour, and returns what is needed to write and send them, with the devices of each recipient. Runs at the same time never take the same one; what is not marked as sent can be taken again after 5 minutes. A reminder is not taken once the event has started. |
+| `claim_notifications(max_rows)` | `security definer` function, only for `service_role` | Takes the notifications that are waiting, from the last hour and not seen inside the app yet, and returns what is needed to write and send them, with the devices of each recipient. Runs at the same time never take the same one; what is not marked as sent can be taken again after 5 minutes. A reminder is not taken once the event has started, nor a repetition that was cancelled. A repetition comes with its new event and its title. |
 | `finish_notifications(done, gone_devices)` | `security definer` function, only for `service_role` | Marks notifications as sent and deletes the devices that Firebase reports as gone. |
-| `private.request_notifications_run()` | Function run by the job | If something from the last hour is waiting, calls the Edge Function `send-notifications` through `pg_net`, with the address and the secret stored in Vault. Without them it only leaves a warning. |
+| `private.request_notifications_run()` | Function run by the job | If something from the last hour is waiting and not seen yet, calls the Edge Function `send-notifications` through `pg_net`, with the address and the secret stored in Vault. Without them it only leaves a warning. |
 | `private.delete_old_notifications()` | Function run by the job | Deletes the notifications older than 30 days and the devices that have not registered for 90. |
 | `limit_message_rate()` | Trigger on `messages` insert | Raises `PT429` (HTTP 429) when the author has written 20 messages in the last minute, in all their events. `security definer`, so it also counts those in events they have left. It takes no lock: simultaneous requests may add a few more. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |

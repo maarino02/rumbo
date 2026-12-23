@@ -18,6 +18,7 @@ UnseenNotification _news(
   bool pollClosed = false,
   DateTime? eventStartsAt,
   Duration age = const Duration(hours: 1),
+  String? repeatId,
 }) => UnseenNotification(
   id: id,
   eventId: eventId,
@@ -27,14 +28,21 @@ UnseenNotification _news(
   pollClosed: pollClosed,
   eventStartsAt: eventStartsAt,
   actorName: 'Luis',
+  repeatId: repeatId,
 );
 
 void main() {
   late FakeAuthRepository auth;
   late FakePushMessaging push;
   late FakeNotificationsRepository notifications;
+  late FakeEventsRepository events;
 
   setUp(() {
+    events = FakeEventsRepository()
+      ..events = [
+        testEvent(id: 'event-2'),
+        testEvent(id: 'event-3', title: 'Playa'),
+      ];
     auth = FakeAuthRepository(user: testUser);
     // No push: the devices this is for.
     push = FakePushMessaging();
@@ -45,11 +53,7 @@ void main() {
   Future<void> open(WidgetTester tester, [String location = '/']) => pumpAppAt(
     tester,
     auth,
-    events: FakeEventsRepository()
-      ..events = [
-        testEvent(id: 'event-2'),
-        testEvent(id: 'event-3', title: 'Playa'),
-      ],
+    events: events,
     push: push,
     notifications: notifications,
     overrides: [clockProvider.overrideWithValue(() => _now)],
@@ -146,6 +150,40 @@ void main() {
 
     expect(find.byType(SnackBar), findsNothing);
     expect(notifications.marked, contains('seen n-1,n-2'));
+  });
+
+  group('a repetition', () {
+    setUp(() {
+      events
+        ..repeatCodes['event-9'] = 'code-9'
+        ..invites['code-9'] = testEvent(id: 'event-9', organizerId: 'user-2');
+    });
+
+    UnseenNotification repeated(String id) =>
+        _news(id, kind: NotificationKind.eventRepeated, repeatId: 'event-9');
+
+    testWidgets('is told also in the screen of the old event, and opens the '
+        'invitation', (tester) async {
+      notifications.unseen = [repeated('n-1')];
+      await open(tester, '/events/event-2');
+
+      expect(find.text('Cena: Se repite. ¿Te apuntas?'), findsOneWidget);
+      await tester.tap(find.text('Ver'));
+      await tester.pumpAndSettle();
+      expect(currentLocation(tester).toString(), '/invite?code=code-9');
+    });
+
+    testWidgets('opens the invitation from the list', (tester) async {
+      notifications.unseen = [repeated('n-1'), _news('n-2')];
+      await open(tester);
+      await tester.tap(find.text('Ver'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.event_repeat), findsOneWidget);
+
+      await tester.tap(find.text('Se repite. ¿Te apuntas?'));
+      await tester.pumpAndSettle();
+      expect(currentLocation(tester).toString(), '/invite?code=code-9');
+    });
   });
 
   testWidgets('leaves out the reminder of an event that has started', (

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Base of the notifiers whose data is kept up to date in real time: [T] is
@@ -9,6 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// It subscribes first and loads after (ADR-0003): a change that happens in
 /// between then arrives through the subscription and is not lost. Each
 /// notifier says what to listen to, how to load, and what a change means.
+///
+/// It also loads again each time the app comes back to the foreground: a
+/// channel may miss changes while the app is in the background, or not
+/// rejoin when it returns.
 abstract class LiveNotifier<T extends Object, C extends Object>
     extends AsyncNotifier<T> {
   /// How long the first load waits for the subscription. Past it, the data is
@@ -72,9 +76,13 @@ abstract class LiveNotifier<T extends Object, C extends Object>
     });
     // Closes the channel when no screen uses the data, and also before this
     // method runs again after an invalidate.
+    // Shown, not resumed: a system dialog on top of the app also makes it
+    // inactive, and coming back from it does not need a reload.
+    final lifecycle = AppLifecycleListener(onShow: () => unawaited(reload()));
     ref
       ..onDispose(subscription.cancel)
-      ..onDispose(timeout.cancel);
+      ..onDispose(timeout.cancel)
+      ..onDispose(lifecycle.dispose);
 
     await subscribed.future;
     timeout.cancel();

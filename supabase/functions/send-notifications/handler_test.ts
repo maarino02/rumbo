@@ -17,6 +17,7 @@ function notification(id: string, devices: string[]): ClaimedNotification {
     date_changed: false,
     place_changed: false,
     expires_in_s: null,
+    repeat_id: null,
     devices,
   };
 }
@@ -96,6 +97,8 @@ Deno.test("sends each notification to every device of its recipient", async () =
   assertEquals(calls.send[0].push, {
     id: "n1",
     eventId: "e1",
+    kind: "poll_opened",
+    repeatId: null,
     title: "Cena",
     body: "Vota la fecha",
     link: "https://rumbo.test/events/e1",
@@ -114,6 +117,31 @@ Deno.test("a reminder expires when the event starts", async () => {
   const { services, calls } = fakeServices({ waiting: [reminder] });
   await handleSendNotifications(post(), services, CONFIG);
   assertEquals(calls.send[0].push.expiresInS, 3000);
+});
+
+Deno.test("new messages open the chat", async () => {
+  const chat: ClaimedNotification = {
+    ...notification("n1", ["phone"]),
+    kind: "chat_message",
+    poll_kind: null,
+  };
+  const { services, calls } = fakeServices({ waiting: [chat] });
+  await handleSendNotifications(post(), services, CONFIG);
+  assertEquals(calls.send[0].push.kind, "chat_message");
+  assertEquals(calls.send[0].push.link, "https://rumbo.test/events/e1/chat");
+});
+
+Deno.test("a repetition opens the invitation to the new event", async () => {
+  const repeated: ClaimedNotification = {
+    ...notification("n1", ["phone"]),
+    kind: "event_repeated",
+    poll_kind: null,
+    repeat_id: "e2",
+  };
+  const { services, calls } = fakeServices({ waiting: [repeated] });
+  await handleSendNotifications(post(), services, CONFIG);
+  assertEquals(calls.send[0].push.repeatId, "e2");
+  assertEquals(calls.send[0].push.link, "https://rumbo.test/join/e2");
 });
 
 Deno.test("has no link without an https address", async () => {

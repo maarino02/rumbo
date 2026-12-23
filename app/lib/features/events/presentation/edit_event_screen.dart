@@ -59,6 +59,37 @@ class EditEventScreen extends ConsumerWidget {
   }
 }
 
+/// The form to create an event that repeats another one (ADR-0010), loaded
+/// by id like [EditEventScreen]. Here because it shows the same messages.
+class RepeatEventScreen extends ConsumerWidget {
+  const RepeatEventScreen({required this.eventId, super.key});
+
+  final String eventId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final event = ref.watch(eventProvider(eventId));
+    final userId = ref.watch(currentUserProvider)?.id;
+    return switch (event) {
+      // Also a cancelled or past event: it is the next one that matters.
+      AsyncValue(value: final event?) when event.organizerId == userId =>
+        EventFormScreen(repeatOf: event),
+      // The database would reject it: only its organizer tells its members.
+      AsyncValue(hasValue: true) ||
+      AsyncValue(error: EventFailure.notFound) => const _Message(
+        child: Text(
+          'Solo quien organiza la quedada puede repetirla.',
+          textAlign: TextAlign.center,
+        ),
+      ),
+      AsyncValue(hasError: true) => _LoadError(
+        onRetry: () => ref.invalidate(eventProvider(eventId)),
+      ),
+      _ => const _Loading(),
+    };
+  }
+}
+
 class _Message extends StatelessWidget {
   const _Message({required this.child});
 

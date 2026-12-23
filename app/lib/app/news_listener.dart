@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/router.dart';
-import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
 import 'package:rumbo/features/notifications/data/notifications_repository.dart';
@@ -70,9 +69,11 @@ class _NewsListenerState extends ConsumerState<NewsListener> {
       final onScreen = _eventOnScreen();
       final news = [
         for (final notification in unseen)
-          // The screen of an event already shows what changed in it.
+          // The screen of an event already shows what changed in it, but
+          // not that it was repeated.
           if (!notification.isOutdatedAt(now) &&
-              notification.eventId != onScreen)
+              (notification.eventId != onScreen ||
+                  notification.repeatId != null))
             notification,
       ];
       // All of them, also the ones left out: they need not be told again.
@@ -114,14 +115,14 @@ class _NewsListenerState extends ConsumerState<NewsListener> {
         persist: false,
         action: SnackBarAction(
           label: 'Ver',
-          onPressed: () => only == null ? _showList(news) : _open(only.eventId),
+          onPressed: () => only == null ? _showList(news) : _open(only),
         ),
       ),
     );
   }
 
-  void _open(String eventId) =>
-      ref.read(routerProvider).go(AppRoutes.event(eventId));
+  void _open(UnseenNotification notification) =>
+      ref.read(routerProvider).go(notification.route);
 
   /// This widget is above the navigator of the router, so its own context
   /// cannot open a sheet: the one of the navigator can.
@@ -136,9 +137,9 @@ class _NewsListenerState extends ConsumerState<NewsListener> {
         isScrollControlled: true,
         builder: (context) => _NewsSheet(
           news: news,
-          onOpen: (eventId) {
+          onOpen: (notification) {
             Navigator.pop(context);
-            _open(eventId);
+            _open(notification);
           },
         ),
       ),
@@ -153,7 +154,7 @@ class _NewsSheet extends StatelessWidget {
   const _NewsSheet({required this.news, required this.onOpen});
 
   final List<UnseenNotification> news;
-  final void Function(String eventId) onOpen;
+  final void Function(UnseenNotification notification) onOpen;
 
   static IconData _icon(NotificationKind kind) => switch (kind) {
     NotificationKind.memberJoined => Icons.person_add_alt,
@@ -162,6 +163,9 @@ class _NewsSheet extends StatelessWidget {
     NotificationKind.eventChanged => Icons.edit_calendar_outlined,
     NotificationKind.eventCancelled => Icons.event_busy,
     NotificationKind.eventReminder => Icons.alarm,
+    // Not among the news, but the switch has to cover it.
+    NotificationKind.chatMessage => Icons.chat_bubble_outline,
+    NotificationKind.eventRepeated => Icons.event_repeat,
   };
 
   @override
@@ -188,7 +192,7 @@ class _NewsSheet extends StatelessWidget {
               leading: Icon(_icon(notification.kind)),
               title: Text(notification.eventTitle),
               subtitle: Text(notificationText(notification)),
-              onTap: () => onOpen(notification.eventId),
+              onTap: () => onOpen(notification),
             ),
         ],
       ),

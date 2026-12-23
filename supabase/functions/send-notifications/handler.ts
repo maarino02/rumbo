@@ -49,6 +49,21 @@ export async function handleSendNotifications(
   }
 }
 
+// The page of the app that a notification opens: the chat for new messages, the invitation
+// to the new event for a repetition, and the event for the rest.
+function pathOf(notification: ClaimedNotification): string {
+  const event = `/events/${notification.event_id}`;
+  switch (notification.kind) {
+    case "chat_message":
+      return `${event}/chat`;
+    case "event_repeated":
+      // The recipient is not a member of the new event: the app asks for its invitation.
+      return `/join/${notification.repeat_id}`;
+    default:
+      return event;
+  }
+}
+
 // Sends a notification to every device of its recipient. It is done when one device got
 // it, or when none is worth another try. If one got it and another failed, trying again
 // would repeat it on the first.
@@ -60,9 +75,11 @@ async function deliver(
   const push: Push = {
     id: notification.id,
     eventId: notification.event_id,
+    kind: notification.kind,
+    repeatId: notification.repeat_id,
     title: notification.event_title,
     body: messageBody(notification),
-    link: webUrl?.startsWith("https://") ? `${webUrl}/events/${notification.event_id}` : null,
+    link: webUrl?.startsWith("https://") ? `${webUrl}${pathOf(notification)}` : null,
     expiresInS: notification.expires_in_s,
   };
   const results = await Promise.all(

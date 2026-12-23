@@ -4,8 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/features/chat/domain/chat_failure.dart';
+import 'package:rumbo/features/chat/domain/chat_unread.dart';
 import 'package:rumbo/features/chat/domain/messages_page.dart';
 import 'package:rumbo/features/chat/presentation/chat_provider.dart';
+import 'package:rumbo/features/chat/presentation/chat_texts.dart';
+import 'package:rumbo/features/chat/presentation/chat_unread_provider.dart';
 import 'package:rumbo/features/chat/presentation/message_field.dart';
 import 'package:rumbo/features/chat/presentation/message_list.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
@@ -25,7 +29,11 @@ class ChatScreen extends ConsumerWidget {
     final chat = ref.watch(chatProvider(eventId));
     final members = ref.watch(eventMembersProvider(eventId)).value;
     return Scaffold(
-      appBar: AppBar(title: const Text('Chat')),
+      appBar: AppBar(
+        title: const Text('Chat'),
+        // Only once it is known that the user is a member.
+        actions: [if (event.hasValue) _MuteButton(eventId: eventId)],
+      ),
       body: SafeArea(
         child: switch ((event, chat)) {
           // Only the event tells: for someone who is no longer a member, the
@@ -51,9 +59,59 @@ class ChatScreen extends ConsumerWidget {
   }
 }
 
+/// Mutes or unmutes the notifications of the chat. The icon shows how they
+/// are, and the tooltip what tapping does.
+class _MuteButton extends ConsumerWidget {
+  const _MuteButton({required this.eventId});
+
+  final String eventId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final muted = ref.watch(
+      chatUnreadProvider.select(
+        (counts) => (counts.value?[eventId] ?? ChatUnread.none).muted,
+      ),
+    );
+    return IconButton(
+      tooltip: muted ? 'Activar avisos del chat' : 'Silenciar chat',
+      icon: Icon(
+        muted ? Icons.notifications_off_outlined : Icons.notifications_outlined,
+      ),
+      onPressed: () => _toggle(context, ref, mute: !muted),
+    );
+  }
+
+  Future<void> _toggle(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool mute,
+  }) async {
+    // Read before the wait: the screen may be gone after it.
+    final messenger = ScaffoldMessenger.of(context);
+    String text;
+    try {
+      await ref
+          .read(chatUnreadProvider.notifier)
+          .setMuted(eventId, muted: mute);
+      text = mute
+          ? 'Chat silenciado. Seguirás recibiendo los demás avisos.'
+          : 'Avisos del chat activados.';
+    } on ChatFailure catch (failure) {
+      text = chatFailureMessage(failure);
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+}
+
 /// The messages and the field to write. Stateful for the scroll: someone
 /// reading older messages must not lose their place when a new one arrives.
-class _Chat extends StatefulWidget {
+///
+/// What is on screen is marked as read, but only while the app is visible:
+/// in the background, messages may still arrive that nobody is reading.
+class _Chat extends ConsumerStatefulWidget {
   const _Chat({
     required this.eventId,
     required this.page,
@@ -67,11 +125,12 @@ class _Chat extends StatefulWidget {
   final List<EventMember>? members;
 
   @override
-  State<_Chat> createState() => _ChatState();
+  ConsumerState<_Chat> createState() => _ChatState();
 }
 
-class _ChatState extends State<_Chat> {
+class _ChatState extends ConsumerState<_Chat> {
   final _scroll = ScrollController();
+  late final AppLifecycleListener _lifecycle;
 
   /// While the user reads older messages, the id of the newest one in the
   /// list: the ones that arrive later wait behind a button. `null` at the
@@ -85,13 +144,23 @@ class _ChatState extends State<_Chat> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _lifecycle = AppLifecycleListener(onShow: _markRead);
+    _markReadAfterBuild();
     // Right click deletes a message, so the menu of the browser must not open
     // on top. The text field shows the one of Flutter instead.
     if (kIsWeb) unawaited(BrowserContextMenu.disableContextMenu());
   }
 
   @override
+  void didUpdateWidget(_Chat oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new message, or the older ones loaded.
+    if (widget.page != oldWidget.page) _markReadAfterBuild();
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
     _scroll.dispose();
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     super.dispose();
@@ -102,12 +171,36 @@ class _ChatState extends State<_Chat> {
     if (away == (_heldAt != null)) return;
     final newest = widget.page.messages.firstOrNull?.id;
     setState(() => _heldAt = away ? newest : null);
+    if (!away) _markRead();
   }
 
   void _toBottom() {
     setState(() => _heldAt = null);
     // The list is reversed: its start is the bottom.
     if (_scroll.hasClients) _scroll.jumpTo(0);
+    _markRead();
+  }
+
+  /// A provider cannot change while the widgets build: initState and
+  /// didUpdateWidget run during the build, so they wait for its end.
+  void _markReadAfterBuild() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => _markRead());
+
+  /// Marks as read up to the newest message on screen: the ones held behind
+  /// the button are not.
+  void _markRead() {
+    if (!mounted) return;
+    final visible = switch (WidgetsBinding.instance.lifecycleState) {
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused ||
+      AppLifecycleState.detached => false,
+      // Inactive is still on screen, for example under a dialog of the
+      // system. `null` before the platform has said anything.
+      _ => true,
+    };
+    final newest = _heldAt ?? widget.page.messages.firstOrNull?.id;
+    if (!visible || newest == null) return;
+    ref.read(chatUnreadProvider.notifier).markRead(widget.eventId, newest);
   }
 
   @override

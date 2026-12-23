@@ -63,19 +63,19 @@ class FakePushMessaging extends Fake implements PushMessaging {
   /// What arrives while the app is in front, and what the user taps. Broadcast
   /// to know whether somebody listens.
   final incoming = StreamController<PushMessage>.broadcast();
-  final taps = StreamController<String>.broadcast();
+  final taps = StreamController<PushMessage>.broadcast();
 
-  /// The event of the notification that opened the app.
-  String? initialEvent;
+  /// The notification that opened the app.
+  PushMessage? initialMessage;
 
   @override
   Stream<PushMessage> received() => incoming.stream;
 
   @override
-  Stream<String> openedEvents() async* {
-    if (initialEvent case final id?) {
-      initialEvent = null;
-      yield id;
+  Stream<PushMessage> opened() async* {
+    if (initialMessage case final message?) {
+      initialMessage = null;
+      yield message;
     }
     yield* taps.stream;
   }

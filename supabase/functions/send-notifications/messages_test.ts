@@ -13,6 +13,7 @@ function bodyOf(values: Partial<ClaimedNotification>): string {
     date_changed: false,
     place_changed: false,
     expires_in_s: null,
+    repeat_id: null,
     devices: [],
     ...values,
   });
@@ -63,6 +64,17 @@ Deno.test("reminds without saying how long is left", () => {
   assertEquals(
     bodyOf({ kind: "event_reminder", expires_in_s: 3000 }),
     "Empieza pronto. Ya puedes compartir tu ubicación",
+  );
+});
+
+Deno.test("tells about new messages without their text", () => {
+  assertEquals(bodyOf({ kind: "chat_message" }), "Mensajes nuevos en el chat");
+});
+
+Deno.test("invites to the repetition without saying when", () => {
+  assertEquals(
+    bodyOf({ kind: "event_repeated", repeat_id: "e2" }),
+    "Se repite. ¿Te apuntas?",
   );
 });
 
