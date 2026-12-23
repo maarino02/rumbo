@@ -14,11 +14,13 @@ import 'package:rumbo/features/notifications/presentation/notifications_switch.d
 import 'package:rumbo/features/profile/domain/profile.dart';
 import 'package:rumbo/features/profile/domain/profile_failure.dart';
 import 'package:rumbo/features/profile/presentation/avatar_picker.dart';
+import 'package:rumbo/features/profile/presentation/delete_account_dialog.dart';
 import 'package:rumbo/features/profile/presentation/profile_failure_message.dart';
 import 'package:rumbo/features/profile/presentation/profile_provider.dart';
 import 'package:rumbo/features/profile/presentation/widgets/profile_avatar.dart';
 
-/// The profile of the signed-in user: photo, name and sign-out.
+/// The profile of the signed-in user: photo, name, sign-out and deleting the
+/// account.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -84,18 +86,16 @@ class _ProfileContent extends ConsumerWidget {
               OutlinedButton.icon(
                 icon: const Icon(Icons.logout),
                 label: const Text('Cerrar sesión'),
-                // The router sends the user to sign-in when the session ends.
-                onPressed: () async {
-                  final auth = ref.read(authRepositoryProvider);
-                  // Both need the session, and neither depends on the other.
-                  await Future.wait([
-                    ref.read(sharingProvider.notifier).stopToSignOut(),
-                    ref
-                        .read(notificationsProvider.notifier)
-                        .unregisterToSignOut(),
-                  ]);
-                  await auth.signOut();
-                },
+                onPressed: () => _signOut(ref),
+              ),
+              const SizedBox(height: 32),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: const Text('Borrar cuenta'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Theme.of(context).colorScheme.error,
+                ),
+                onPressed: () => _deleteAccount(context, ref),
               ),
             ],
           ),
@@ -103,6 +103,38 @@ class _ProfileContent extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Signs out on this device. The router sends the user to sign-in when the
+/// session ends.
+Future<void> _signOut(WidgetRef ref) async {
+  final auth = ref.read(authRepositoryProvider);
+  // Both need the session, and neither depends on the other. Neither fails.
+  await Future.wait([
+    ref.read(sharingProvider.notifier).stopToSignOut(),
+    ref.read(notificationsProvider.notifier).unregisterToSignOut(),
+  ]);
+  await auth.signOut();
+}
+
+/// Deletes the account once the dialog confirms it, and then signs out.
+///
+/// The position and the device are stopped after the deletion, not before:
+/// if it fails, nothing has changed. Their rows are already gone with the
+/// account; this stops reading the position and receiving notifications.
+Future<void> _deleteAccount(BuildContext context, WidgetRef ref) async {
+  final deleted = await showDialog<bool>(
+    context: context,
+    builder: (_) => const DeleteAccountDialog(),
+  );
+  if (deleted != true || !context.mounted) return;
+  // The messenger of the whole app: the message stays on screen after the
+  // router has gone to sign-in and this screen is gone.
+  final messenger = ScaffoldMessenger.of(context);
+  await _signOut(ref);
+  messenger.showSnackBar(
+    const SnackBar(content: Text('Tu cuenta se ha borrado')),
+  );
 }
 
 /// The photo, with buttons to change or remove it.

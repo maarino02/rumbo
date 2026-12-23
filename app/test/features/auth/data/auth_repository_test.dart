@@ -13,6 +13,8 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 // and `verify` checks how it was called. No network involved.
 class MockGoTrueClient extends Mock implements GoTrueClient {}
 
+class MockFunctionsClient extends Mock implements FunctionsClient {}
+
 User _user({String id = 'user-1', String email = 'ana@example.com'}) => User(
   id: id,
   email: email,
@@ -29,6 +31,7 @@ const _redirectUrl = 'rumbo://app/auth-callback';
 
 void main() {
   late MockGoTrueClient auth;
+  late MockFunctionsClient functions;
   late AuthRepository repository;
 
   // `any()` needs a value of the type to stand for while it records.
@@ -36,7 +39,12 @@ void main() {
 
   setUp(() {
     auth = MockGoTrueClient();
-    repository = AuthRepository(auth, redirectUrl: _redirectUrl);
+    functions = MockFunctionsClient();
+    repository = AuthRepository(
+      auth,
+      functions: functions,
+      redirectUrl: _redirectUrl,
+    );
   });
 
   group('signUp', () {
@@ -256,6 +264,36 @@ void main() {
         );
       });
     }
+  });
+
+  group('deleteAccount', () {
+    When<Future<FunctionResponse>> stubDelete() =>
+        when(() => functions.invoke('delete-account'));
+
+    test('calls the function, with no body: the token says who', () async {
+      stubDelete().thenAnswer((_) async => const FunctionResponse(status: 204));
+
+      await repository.deleteAccount();
+
+      verify(() => functions.invoke('delete-account')).called(1);
+      // It does not sign out: the screen does, after stopping what needs a
+      // session.
+      verifyNever(() => auth.signOut());
+    });
+
+    test('without connection, reports a network failure', () {
+      stubDelete().thenThrow(const FunctionsFetchException());
+
+      expect(repository.deleteAccount(), throwsA(AuthFailure.network));
+    });
+
+    test('an error of the function is reported as unknown', () {
+      for (final status in [401, 500]) {
+        stubDelete().thenThrow(FunctionsHttpException(status: status));
+
+        expect(repository.deleteAccount(), throwsA(AuthFailure.unknown));
+      }
+    });
   });
 
   group('password', () {

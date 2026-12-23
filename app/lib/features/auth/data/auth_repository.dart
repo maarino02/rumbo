@@ -10,21 +10,31 @@ import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 // Supabase has its own AuthUser class; this file uses the app's.
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(
-    ref.watch(supabaseClientProvider).auth,
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  return AuthRepository(
+    client.auth,
+    functions: client.functions,
     redirectUrl: AppConfig.authRedirectUrl,
-  ),
-);
+  );
+});
 
 /// Email and password authentication with Supabase Auth.
 ///
 /// The only class of the feature that knows about Supabase: it returns
 /// [AuthUser] and throws [AuthFailure], never the SDK types.
 class AuthRepository {
-  AuthRepository(this._auth, {required this._redirectUrl});
+  AuthRepository(
+    this._auth, {
+    required this._functions,
+    required this._redirectUrl,
+  });
 
   final GoTrueClient _auth;
+
+  /// For the Edge Function that deletes the account: it needs the secret
+  /// key, which is never in the app.
+  final FunctionsClient _functions;
 
   /// Where the links in Supabase emails bring the user back to: the
   /// `/auth-callback` route of the web app or of the mobile app.
@@ -162,6 +172,29 @@ class AuthRepository {
       _guard(
         () => _auth.signInWithPassword(email: email.trim(), password: password),
       );
+
+  /// Deletes the account of the signed-in user with everything that belongs
+  /// to them (ADR-0011). The events they organize go to the member who has
+  /// been there longest. The user stays signed in on this device: call
+  /// [signOut] afterwards.
+  ///
+  /// It goes through the `delete-account` Edge Function, which takes the user
+  /// from the token, never from the request.
+  Future<void> deleteAccount() async {
+    try {
+      await _functions.invoke('delete-account');
+    } on FunctionsFetchException catch (_, stackTrace) {
+      // Before FunctionException, which it extends: the request never reached
+      // the function.
+      Error.throwWithStackTrace(AuthFailure.network, stackTrace);
+    } on FunctionException catch (_, stackTrace) {
+      // The function answered with an error (401 or 500): nothing changed.
+      Error.throwWithStackTrace(AuthFailure.unknown, stackTrace);
+    } on Exception catch (_, stackTrace) {
+      // Anything else comes from the HTTP request itself.
+      Error.throwWithStackTrace(AuthFailure.network, stackTrace);
+    }
+  }
 
   /// Signs out on this device only; other devices keep their sessions.
   ///

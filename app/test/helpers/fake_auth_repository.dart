@@ -139,6 +139,17 @@ class FakeAuthRepository extends Fake implements AuthRepository {
     if (failure case final failure?) throw failure;
   }
 
+  /// Whether the account was deleted.
+  bool accountDeleted = false;
+
+  @override
+  Future<void> deleteAccount() async {
+    _record('deleteAccount', {}, null);
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    accountDeleted = true;
+  }
+
   @override
   Future<void> signOut() async => emit(null);
 
