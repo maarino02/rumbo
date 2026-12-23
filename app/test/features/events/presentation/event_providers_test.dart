@@ -18,6 +18,8 @@ final _luis = Profile(
 );
 
 void main() {
+  // The notifiers listen to the app's lifecycle, which needs the binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('setMyRsvp', () {
     late FakeAuthRepository auth;
     late FakeEventsRepository events;

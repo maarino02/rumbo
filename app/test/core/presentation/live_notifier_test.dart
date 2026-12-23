@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumbo/core/presentation/live_notifier.dart';
@@ -43,6 +44,8 @@ class _ListNotifier extends LiveNotifier<List<String>, String> {
 }
 
 void main() {
+  // The notifier listens to the app's lifecycle, which needs the binding.
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
   late _Server server;
   late ProviderContainer container;
   late AsyncNotifierProvider<_ListNotifier, List<String>> provider;
@@ -66,6 +69,21 @@ void main() {
     server.fetches.single.complete(data);
     await pumpEventQueue();
   }
+
+  /// Simulates the app going through [states], in order.
+  void lifecycle(List<AppLifecycleState> states) {
+    for (final state in states) {
+      binding.handleAppLifecycleStateChanged(state);
+    }
+  }
+
+  /// Sends the app to the background and brings it back.
+  void comeBack() => lifecycle([
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]);
 
   test('does not load until the subscription is confirmed', () async {
     listen();
@@ -157,5 +175,49 @@ void main() {
     expect(server.changes.hasListener, isTrue);
     container.dispose();
     expect(server.changes.hasListener, isFalse);
+  });
+
+  test('coming back to the foreground loads again, keeping the data', () async {
+    await load(['a']);
+    comeBack();
+    await pumpEventQueue();
+    expect(server.fetches, hasLength(2));
+    expect(state().isLoading, isFalse);
+    expect(state().value, ['a']);
+
+    server.fetches[1].complete(['b']);
+    await pumpEventQueue();
+    expect(state().value, ['b']);
+  });
+
+  test('a dialog on top of the app does not load again', () async {
+    await load(['a']);
+    lifecycle([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await pumpEventQueue();
+    expect(server.fetches, hasLength(1));
+  });
+
+  test('coming back during the first load costs one more request', () async {
+    listen();
+    server.changes.add('ready');
+    await pumpEventQueue();
+    comeBack();
+    comeBack();
+    server.fetches.single.complete(['old']);
+    await pumpEventQueue();
+    expect(server.fetches, hasLength(2));
+
+    server.fetches[1].complete(['new']);
+    await pumpEventQueue();
+    expect(server.fetches, hasLength(2));
+    expect(state().value, ['new']);
+  });
+
+  test('stops listening to the lifecycle when disposed', () async {
+    await load(['a']);
+    container.dispose();
+    comeBack();
+    await pumpEventQueue();
+    expect(server.fetches, hasLength(1));
   });
 }

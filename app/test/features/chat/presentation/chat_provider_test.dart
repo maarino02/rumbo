@@ -15,6 +15,8 @@ import '../../../helpers/fake_chat_repository.dart';
 import '../../../helpers/fake_events_repository.dart';
 
 void main() {
+  // The notifiers listen to the app's lifecycle, which needs the binding.
+  TestWidgetsFlutterBinding.ensureInitialized();
   late FakeChatRepository repository;
   late FakeEventsRepository events;
   late ProviderContainer container;
