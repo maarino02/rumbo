@@ -3,7 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-16
 - Changed by: [ADR-0006](0006-news-without-push.md) (notifications on iOS)
-  and [ADR-0008](0008-alerts-about-an-event.md) (what is notified)
+  and [ADR-0008](0008-alerts-about-an-event.md) and [ADR-0009](0009-chat-notifications.md)
+  (what is notified)
 
 ## Context
 
