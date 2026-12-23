@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/core/config/web_url_provider.dart';
 import 'package:rumbo/core/now_provider.dart';
+import 'package:rumbo/core/presentation/link_launcher.dart';
 import 'package:rumbo/core/presentation/widgets/confirm_dialog.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/features/auth/presentation/auth_state_provider.dart';
@@ -21,6 +23,7 @@ import 'package:rumbo/features/events/domain/member_role.dart';
 import 'package:rumbo/features/events/domain/rsvp.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
+import 'package:rumbo/features/events/presentation/event_links.dart';
 import 'package:rumbo/features/events/presentation/event_not_found.dart';
 import 'package:rumbo/features/events/presentation/event_place_map.dart';
 import 'package:rumbo/features/events/presentation/event_providers.dart';
@@ -319,6 +322,10 @@ class _EventContent extends ConsumerWidget {
     final placeName = place?.name;
     final description = event.description;
     final cancelledAt = event.cancelledAt;
+    // A place with only a name cannot be found on a map.
+    final routable =
+        place != null && place.hasCoordinates && cancelledAt == null;
+    final openLink = ref.read(linkLauncherProvider);
     final mustWait =
         isOrganizer &&
         members.value != null &&
@@ -354,10 +361,27 @@ class _EventContent extends ConsumerWidget {
                   ),
                   child: const Text('Proponer fechas'),
                 )
+              : event.startsAt != null && cancelledAt == null
+              ? TextButton(
+                  onPressed: () =>
+                      openLink(calendarUrl(event, ref.read(webUrlProvider))),
+                  child: const Text('Al calendario'),
+                )
               : null,
         ),
-        if (placeName != null)
-          ListTile(leading: const Icon(Icons.place), title: Text(placeName))
+        if (placeName != null || routable)
+          ListTile(
+            leading: const Icon(Icons.place),
+            title: Text(placeName ?? 'Ubicación en el mapa'),
+            trailing: routable
+                ? TextButton(
+                    // The platform the app runs on, also in a browser.
+                    onPressed: () =>
+                        openLink(directionsUrl(place, defaultTargetPlatform)),
+                    child: const Text('Cómo llegar'),
+                  )
+                : null,
+          )
         else if (place == null && isDeciding(polls, PollKind.place))
           const ListTile(
             leading: Icon(Icons.place),
