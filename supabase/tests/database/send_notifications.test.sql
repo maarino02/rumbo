@@ -70,7 +70,7 @@ select results_eq(
   $$ values
        ('cccccccc-0000-0000-0000-000000000001'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'member_joined', null::text,
-         false, 'Luis', false, false, null::integer, array['ana-browser', 'ana-phone']) $$,
+         false, 'Luis', false, false, null::integer, null::uuid, array['ana-browser', 'ana-phone']) $$,
   'The oldest one comes first, with who joined and every device of the recipient'
 );
 
@@ -79,10 +79,10 @@ select results_eq(
   $$ values
        ('cccccccc-0000-0000-0000-000000000002'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'poll_closed', 'place',
-         true, null::text, false, false, null::integer, array['luis-phone']),
+         true, null::text, false, false, null::integer, null::uuid, array['luis-phone']),
        ('cccccccc-0000-0000-0000-000000000003'::uuid,
          'eeeeeeee-0000-0000-0000-000000000001'::uuid, 'Cena', 'poll_opened', 'date',
-         false, null::text, false, false, null::integer, array[]::text[]) $$,
+         false, null::text, false, false, null::integer, null, array[]::text[]) $$,
   'Then the rest, without the one already taken or the one that is an hour old'
 );
 
