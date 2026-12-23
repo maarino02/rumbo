@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:rumbo/features/notifications/domain/push_message.dart';
+
 // What follows asks the browser directly. The Firebase plugin can do the same,
 // but only after downloading its code from Google: nobody should contact it
 // before saying yes, and browsers only show the question right after a tap.
@@ -57,20 +59,27 @@ Future<bool> browserHasPushSubscription(String workerPath) async {
   return await registration?.pushManager.getSubscription().toDart != null;
 }
 
-/// The events whose notification the user tapped while the app was open in a
-/// tab: `web/push/firebase-messaging-sw.js` brings the tab to the front and
-/// sends it the id. Without a tab it opens one at the address of the event,
-/// and there is nothing to hear here.
-Stream<String> get browserOpenedEvents {
-  late final StreamController<String> controller;
+/// The notifications that the user tapped while the app was open in a tab:
+/// `web/push/firebase-messaging-sw.js` brings the tab to the front and sends
+/// it the event and the kind. Without a tab it opens one at the address of the
+/// event or its chat, and there is nothing to hear here.
+Stream<PushMessage> get browserOpened {
+  late final StreamController<PushMessage> controller;
   // One function kept in a variable: each `toJS` creates a different one, and
   // the browser only removes the one that was added.
   final listener = (_MessageEvent message) {
     // Firebase sends its own messages the same way: those have no such field.
     if (message.data case final JSObject data
         when data.isA<JSObject>() && data.has('openEventId')) {
-      final id = data['openEventId'];
-      if (id.isA<JSString>()) controller.add((id! as JSString).toDart);
+      final (id, kind) = (data['openEventId'], data['openKind']);
+      if (id.isA<JSString>()) {
+        controller.add(
+          PushMessage(
+            eventId: (id! as JSString).toDart,
+            kind: kind.isA<JSString>() ? (kind! as JSString).toDart : null,
+          ),
+        );
+      }
     }
   }.toJS;
   controller = StreamController(

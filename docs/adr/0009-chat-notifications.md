@@ -67,5 +67,12 @@ Simpler for the user. Rejected because they would not know that it was cancelled
   unread. After 30 days the notification is deleted with the old ones, and the next
   message tells again.
 - A notification already waiting when someone mutes the chat is still sent.
-- On devices without push, the unread count is what tells about the chat. Whether chat
-  notifications also appear among the news inside the app is decided with the app.
+- On devices without push, the unread count is what tells about the chat: chat
+  notifications are not among the news inside the app. Opening the screen of the event
+  does not mark them as seen either; only opening the chat does.
+- A notification that has been seen before it is sent is not sent. Whoever is reading the
+  chat when a message arrives marks it as read at once, and gets no push for it.
+- The app only marks as read while it is visible: Realtime may still deliver messages for
+  a while in the background, and nobody is reading them.
+- A tap on the push opens the chat. The push carries its kind for that, and on the web the
+  service worker opens the address of the chat.

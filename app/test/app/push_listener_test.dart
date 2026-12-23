@@ -7,6 +7,7 @@ import 'package:rumbo/features/notifications/domain/push_message.dart';
 import 'package:rumbo/features/notifications/presentation/notifications_notifier.dart';
 
 import '../helpers/fake_auth_repository.dart';
+import '../helpers/fake_chat_reads_repository.dart';
 import '../helpers/fake_events_repository.dart';
 import '../helpers/fake_notifications.dart';
 
@@ -20,11 +21,13 @@ void main() {
   late FakeAuthRepository auth;
   late FakePushMessaging push;
   late FakeNotificationSettingsStore settings;
+  late FakeChatReadsRepository reads;
 
   setUp(() {
     auth = FakeAuthRepository(user: testUser);
     push = FakePushMessaging(isSupported: true)..permission = true;
     settings = FakeNotificationSettingsStore()..choices[testUser.id] = true;
+    reads = FakeChatReadsRepository();
   });
   tearDown(() => auth.close());
 
@@ -34,7 +37,15 @@ void main() {
     events: FakeEventsRepository()..events = [testEvent(id: 'event-2')],
     push: push,
     notificationSettings: settings,
+    chatReads: reads,
     location: location,
+  );
+
+  const chatMessage = PushMessage(
+    eventId: 'event-2',
+    kind: 'chat_message',
+    title: 'Cena',
+    body: 'Mensajes nuevos en el chat',
   );
 
   testWidgets('shows what arrives while the app is open, and opens it', (
@@ -72,17 +83,44 @@ void main() {
     await open(tester);
     for (var i = 0; i < 2; i++) {
       await goTo(tester, '/');
-      push.taps.add('event-2');
+      push.taps.add(const PushMessage(eventId: 'event-2'));
       await tester.pumpAndSettle();
       expect(currentLocation(tester).path, '/events/event-2');
     }
+  });
+
+  testWidgets('a tap on new messages opens the chat', (tester) async {
+    await open(tester);
+    push.taps.add(chatMessage);
+    await tester.pumpAndSettle();
+    expect(currentLocation(tester).path, '/events/event-2/chat');
+  });
+
+  testWidgets('new messages say nothing in that chat', (tester) async {
+    await open(tester, '/events/event-2/chat');
+    push.incoming.add(chatMessage);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('new messages load the unread numbers again', (tester) async {
+    await open(tester);
+    reads.calls.clear();
+    push.incoming.add(chatMessage);
+    await tester.pumpAndSettle();
+    expect(reads.calls, ['counts']);
+
+    await tester.tap(find.text('Ver'));
+    await tester.pumpAndSettle();
+    expect(currentLocation(tester).path, '/events/event-2/chat');
   });
 
   testWidgets('without a session, the event opens after signing in', (
     tester,
   ) async {
     auth = FakeAuthRepository();
-    push.initialEvent = 'event-2';
+    push.initialMessage = const PushMessage(eventId: 'event-2');
     await open(tester);
     expect(currentLocation(tester).path, '/login');
 

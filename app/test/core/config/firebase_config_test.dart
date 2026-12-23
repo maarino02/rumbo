@@ -41,8 +41,11 @@ void main() {
   test('the service worker and the app agree on their message', () {
     final app = File('lib/features/notifications/data/browser_push_web.dart')
         .readAsStringSync();
-    expect(worker.readAsStringSync(), contains('{ openEventId: eventId }'));
-    expect(app, contains("data['openEventId']"));
+    final code = worker.readAsStringSync();
+    expect(code, contains('{ openEventId: eventId, openKind: kind }'));
+    expect(app, contains("data['openEventId'], data['openKind']"));
+    // The same kind as the function that sends them, and as PushMessage.
+    expect(code, contains("kind === 'chat_message' ? `\${event}/chat`"));
   });
 
   test('Android uses the same project, with the id of the app', () {

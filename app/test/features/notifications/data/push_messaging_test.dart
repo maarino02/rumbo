@@ -101,10 +101,11 @@ void main() {
     });
   }
 
-  RemoteMessage about(String eventId) => RemoteMessage(
-    data: {'event_id': eventId},
-    notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
-  );
+  RemoteMessage about(String eventId, {String kind = 'poll_opened'}) =>
+      RemoteMessage(
+        data: {'event_id': eventId, 'kind': kind},
+        notification: const RemoteNotification(title: 'Cena', body: 'Vota'),
+      );
 
   test('received gives the messages about events, and no others', () async {
     final messages = <PushMessage>[];
@@ -117,24 +118,26 @@ void main() {
     await pumpEventQueue();
 
     expect(messages.single.eventId, 'event-1');
+    expect(messages.single.kind, 'poll_opened');
     expect(messages.single.title, 'Cena');
     expect(messages.single.body, 'Vota');
   });
 
-  test('openedEvents starts with the one that opened the app, and loses none '
+  test('opened starts with the one that opened the app, and loses none '
       'meanwhile', () async {
     final initial = Completer<RemoteMessage?>();
     when(firebase.getInitialMessage).thenAnswer((_) => initial.future);
-    final events = <String>[];
-    final subscription = messaging.openedEvents().listen(events.add);
+    final messages = <PushMessage>[];
+    final subscription = messaging.opened().listen(messages.add);
     await pumpEventQueue();
-    opened.add(about('event-2'));
+    opened.add(about('event-2', kind: 'chat_message'));
     initial.complete(about('event-1'));
     await pumpEventQueue();
     opened.add(about('event-3'));
     await pumpEventQueue();
 
-    expect(events, ['event-1', 'event-2', 'event-3']);
+    expect(messages.map((m) => m.eventId), ['event-1', 'event-2', 'event-3']);
+    expect(messages.map((m) => m.opensChat), [false, true, false]);
     await subscription.cancel();
     expect(opened.hasListener, isFalse);
   });
