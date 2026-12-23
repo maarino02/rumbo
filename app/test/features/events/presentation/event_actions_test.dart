@@ -173,9 +173,15 @@ void main() {
       expect(events.events.single.isCancelled, isTrue);
       expect(find.byType(EventDetailScreen), findsOneWidget);
       expect(find.text('Cancelada'), findsOneWidget);
-      // Nothing to do with it until a day later.
+      // Nothing to do with it until a day later, but repeating it.
       expect(find.textContaining('Podrás borrarla desde el'), findsOneWidget);
-      expect(find.byTooltip('Más opciones'), findsNothing);
+      await _openMenu(tester);
+      expect(find.text('Repetir quedada'), findsOneWidget);
+      for (final gone in ['Editar', 'Cambiar enlace', 'Cancelar quedada']) {
+        expect(find.text(gone), findsNothing, reason: gone);
+      }
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();

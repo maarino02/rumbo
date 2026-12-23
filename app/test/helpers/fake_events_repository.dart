@@ -249,6 +249,16 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   /// The codes [joinEvent] was called with.
   final joined = <String>[];
 
+  /// The invitation code of each repetition the user may join, by its id.
+  final repeatCodes = <String, String>{};
+
+  @override
+  Future<String?> repeatInviteCode(String eventId) async {
+    await pending?.future;
+    if (failure case final failure?) throw failure;
+    return repeatCodes[eventId];
+  }
+
   @override
   Future<EventPreview?> previewInvite(String code) async {
     await pending?.future;
@@ -361,7 +371,13 @@ class FakeEventsRepository extends Fake implements EventsRepository {
   }
 
   /// The arguments of the last [create], as the screen sent them.
-  ({String title, String? description, EventDates dates, Place? place})?
+  ({
+    String title,
+    String? description,
+    EventDates dates,
+    Place? place,
+    String? repeatedFrom,
+  })?
   created;
 
   @override
@@ -370,12 +386,14 @@ class FakeEventsRepository extends Fake implements EventsRepository {
     String? description,
     EventDates dates = noDates,
     Place? place,
+    String? repeatedFrom,
   }) async {
     created = (
       title: title,
       description: description,
       dates: dates,
       place: place,
+      repeatedFrom: repeatedFrom,
     );
     await pending?.future;
     if (failure case final failure?) throw failure;

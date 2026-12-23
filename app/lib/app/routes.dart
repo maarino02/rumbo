@@ -14,6 +14,15 @@ abstract final class AppRoutes {
   /// The form to edit an event.
   static String editEvent(String id) => '/events/$id/edit';
 
+  /// The form to create an event that repeats the event [id] (ADR-0010).
+  static String repeatEvent(String id) =>
+      Uri(path: newEvent, queryParameters: {'repeat': id}).toString();
+
+  /// Where the notification of a repetition leads: the invitation to the new
+  /// event [id], whose code the app asks for first. The address is also in
+  /// `send-notifications` and in the service worker of the web.
+  static String joinRepeat(String id) => '/join/$id';
+
   /// The map with the attendees on their way to an event.
   static String liveMap(String id) => '/events/$id/live';
 

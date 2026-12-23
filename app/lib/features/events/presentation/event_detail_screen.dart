@@ -94,10 +94,10 @@ class EventDetailScreen extends ConsumerWidget {
   }
 }
 
-enum _EventAction { edit, changeLink, cancel, delete, leave }
+enum _EventAction { edit, changeLink, repeat, cancel, delete, leave }
 
-/// The ⋮ menu of the event: edit, and cancel or delete, for the organizer;
-/// leave, for an attendee. It only offers what the database would accept.
+/// The ⋮ menu of the event: edit, repeat, and cancel or delete, for the
+/// organizer; leave, for an attendee. It only offers what the database would accept.
 class _EventMenu extends ConsumerWidget {
   const _EventMenu(this.event);
 
@@ -123,6 +123,8 @@ class _EventMenu extends ConsumerWidget {
           (_EventAction.edit, 'Editar'),
           (_EventAction.changeLink, 'Cambiar enlace'),
         ],
+        // Also once it is over or cancelled: it is the next one that matters.
+        (_EventAction.repeat, 'Repetir quedada'),
         if (canDelete)
           (_EventAction.delete, 'Borrar quedada')
         else if (members != null && !event.isCancelled)
@@ -137,6 +139,7 @@ class _EventMenu extends ConsumerWidget {
       onSelected: (action) => switch (action) {
         _EventAction.edit => context.go(AppRoutes.editEvent(event.id)),
         _EventAction.changeLink => _changeLink(context, ref),
+        _EventAction.repeat => context.go(AppRoutes.repeatEvent(event.id)),
         _EventAction.cancel => _cancel(context, ref),
         _EventAction.delete => _delete(context, ref),
         _EventAction.leave => _leave(context, ref, mine!),

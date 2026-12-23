@@ -205,6 +205,24 @@ void main() {
       });
     });
 
+    test('a repetition also sends the event it repeats', () async {
+      serve((request) async => _json(request, _eventRow));
+
+      await repository.create(title: 'Cena', repeatedFrom: 'event-0');
+
+      expect(jsonDecode(requests.single.body), {
+        'title': 'Cena',
+        'description': null,
+        'starts_at': null,
+        'ends_at': null,
+        'open_ended': false,
+        'place_name': null,
+        'place_lat': null,
+        'place_lng': null,
+        'repeated_from': 'event-0',
+      });
+    });
+
     test('translates a check violation into invalidData', () {
       serve(
         (request) async => _json(request, {
@@ -371,6 +389,33 @@ void main() {
         repository.regenerateInviteCode(_eventId),
         throwsA(EventFailure.notFound),
       );
+    });
+  });
+
+  group('repeatInviteCode', () {
+    test('calls the database function and returns the code', () async {
+      serve((request) async => _json(request, 'REPEAT-1234567'));
+
+      final code = await repository.repeatInviteCode(_eventId);
+
+      expect(code, 'REPEAT-1234567');
+      final request = requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/rest/v1/rpc/event_repeat_code');
+      expect(jsonDecode(request.body), {'eid': _eventId});
+    });
+
+    test('a cancelled repetition, or one of others, is null', () async {
+      serve(
+        (request) async => http.Response(
+          'null',
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        ),
+      );
+
+      expect(await repository.repeatInviteCode(_eventId), isNull);
     });
   });
 

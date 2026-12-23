@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/clock_provider.dart';
 import 'package:rumbo/core/presentation/widgets/date_time_field.dart';
 import 'package:rumbo/core/presentation/widgets/form_error_message.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
@@ -12,6 +13,7 @@ import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_edit.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
 import 'package:rumbo/features/events/domain/event_length.dart';
+import 'package:rumbo/features/events/domain/repeat_dates.dart';
 import 'package:rumbo/features/events/presentation/event_dates.dart';
 import 'package:rumbo/features/events/presentation/event_failure_message.dart';
 import 'package:rumbo/features/events/presentation/event_place_map.dart';
@@ -28,13 +30,18 @@ import 'package:rumbo/features/places/presentation/place_picker.dart';
 class EventFormScreen extends ConsumerStatefulWidget {
   const EventFormScreen({
     this.event,
+    this.repeatOf,
     this.datesLocked = false,
     this.placeLocked = false,
     super.key,
-  });
+  }) : assert(event == null || repeatOf == null, 'Edit or repeat, not both');
 
   /// The event to edit, or `null` to create a new one.
   final Event? event;
+
+  /// The event that the new one repeats (ADR-0010), to start from its title,
+  /// description and place, and the same weekday and time.
+  final Event? repeatOf;
 
   /// Whether an open poll is deciding the dates or the place. The database
   /// rejects changing them meanwhile, so the form shows them read-only and
@@ -105,6 +112,16 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
       _description.text = _baseDescription = event.description ?? '';
       _showDates(event);
       _place = _basePlace = event.place;
+    } else if (widget.repeatOf case final original?) {
+      // A new event: what it starts from is not a base to compare with.
+      _title.text = original.title;
+      _description.text = original.description ?? '';
+      _place = original.place;
+      final dates = repeatDates(original, ref.read(clockProvider)());
+      _undated = dates.startsAt == null;
+      _startsAt = dates.startsAt?.toLocal();
+      _endsAt = dates.endsAt?.toLocal();
+      _openEnded = dates.openEnded;
     }
   }
 
@@ -259,6 +276,7 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
           description: _description.text,
           dates: _dates,
           place: _place,
+          repeatedFrom: widget.repeatOf?.id,
         ),
         final event => await repository.update(event.id, edit),
       };
@@ -285,7 +303,14 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
     // The messenger belongs to the whole app, so the message stays visible
     // on the next screen.
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(_isNew ? 'Quedada creada' : 'Cambios guardados')),
+      SnackBar(
+        content: Text(switch (widget) {
+          EventFormScreen(repeatOf: _?) =>
+            'Quedada creada. Avisaremos a los de la última vez.',
+          _ when _isNew => 'Quedada creada',
+          _ => 'Cambios guardados',
+        }),
+      ),
     );
     // go and not push: the form is replaced, so "back" from the event goes
     // to the home screen and not to the form again.
@@ -296,7 +321,13 @@ class _EventFormScreenState extends ConsumerState<EventFormScreen> {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: Text(_isNew ? 'Nueva quedada' : 'Editar quedada')),
+      appBar: AppBar(
+        title: Text(switch (widget) {
+          EventFormScreen(repeatOf: _?) => 'Repetir quedada',
+          _ when _isNew => 'Nueva quedada',
+          _ => 'Editar quedada',
+        }),
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
