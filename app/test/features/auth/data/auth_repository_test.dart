@@ -13,6 +13,8 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 // and `verify` checks how it was called. No network involved.
 class MockGoTrueClient extends Mock implements GoTrueClient {}
 
+class MockFunctionsClient extends Mock implements FunctionsClient {}
+
 User _user({String id = 'user-1', String email = 'ana@example.com'}) => User(
   id: id,
   email: email,
@@ -29,11 +31,20 @@ const _redirectUrl = 'rumbo://app/auth-callback';
 
 void main() {
   late MockGoTrueClient auth;
+  late MockFunctionsClient functions;
   late AuthRepository repository;
+
+  // `any()` needs a value of the type to stand for while it records.
+  setUpAll(() => registerFallbackValue(UserAttributes()));
 
   setUp(() {
     auth = MockGoTrueClient();
-    repository = AuthRepository(auth, redirectUrl: _redirectUrl);
+    functions = MockFunctionsClient();
+    repository = AuthRepository(
+      auth,
+      functions: functions,
+      redirectUrl: _redirectUrl,
+    );
   });
 
   group('signUp', () {
@@ -253,6 +264,114 @@ void main() {
         );
       });
     }
+  });
+
+  group('deleteAccount', () {
+    When<Future<FunctionResponse>> stubDelete() =>
+        when(() => functions.invoke('delete-account'));
+
+    test('calls the function, with no body: the token says who', () async {
+      stubDelete().thenAnswer((_) async => const FunctionResponse(status: 204));
+
+      await repository.deleteAccount();
+
+      verify(() => functions.invoke('delete-account')).called(1);
+      // It does not sign out: the screen does, after stopping what needs a
+      // session.
+      verifyNever(() => auth.signOut());
+    });
+
+    test('without connection, reports a network failure', () {
+      stubDelete().thenThrow(const FunctionsFetchException());
+
+      expect(repository.deleteAccount(), throwsA(AuthFailure.network));
+    });
+
+    test('an error of the function is reported as unknown', () {
+      for (final status in [401, 500]) {
+        stubDelete().thenThrow(FunctionsHttpException(status: status));
+
+        expect(repository.deleteAccount(), throwsA(AuthFailure.unknown));
+      }
+    });
+  });
+
+  group('password', () {
+    test('the reset link comes back to the screen of the new one', () async {
+      when(
+        () => auth.resetPasswordForEmail(
+          any(),
+          redirectTo: any(named: 'redirectTo'),
+        ),
+      ).thenAnswer((_) async {});
+
+      await repository.sendPasswordReset(email: ' ana@example.com ');
+
+      verify(
+        () => auth.resetPasswordForEmail(
+          'ana@example.com',
+          redirectTo: 'rumbo://app/auth-callback?from=%2Faccount%2Fpassword',
+        ),
+      ).called(1);
+    });
+
+    test('a reset that cannot be sent is reported', () {
+      when(
+        () => auth.resetPasswordForEmail(
+          any(),
+          redirectTo: any(named: 'redirectTo'),
+        ),
+      ).thenThrow(
+        const AuthApiException('', code: 'over_email_send_rate_limit'),
+      );
+
+      expect(
+        repository.sendPasswordReset(email: 'ana@example.com'),
+        throwsA(AuthFailure.tooManyRequests),
+      );
+    });
+
+    When<Future<UserResponse>> stubUpdate() =>
+        when(() => auth.updateUser(any()));
+
+    test('changes it, and then signs out the other devices', () async {
+      stubUpdate().thenAnswer((_) async => UserResponse.fromJson({}));
+      when(() => auth.signOut(scope: SignOutScope.others))
+          .thenAnswer((_) async {});
+
+      await repository.updatePassword('nueva-clave');
+
+      final attributes =
+          verify(() => auth.updateUser(captureAny())).captured.single
+              as UserAttributes;
+      expect(attributes.toJson(), {'password': 'nueva-clave'});
+      verify(() => auth.signOut(scope: SignOutScope.others)).called(1);
+      // Never this device: the user stays signed in.
+      verifyNever(() => auth.signOut());
+    });
+
+    test('a failed sign-out of the others does not undo the change', () async {
+      stubUpdate().thenAnswer((_) async => UserResponse.fromJson({}));
+      when(() => auth.signOut(scope: SignOutScope.others))
+          .thenThrow(AuthRetryableFetchException());
+
+      await expectLater(repository.updatePassword('nueva-clave'), completes);
+    });
+
+    test(
+      'the same password as now is reported, and signs out nobody',
+      () async {
+        stubUpdate().thenThrow(
+          const AuthApiException('', code: 'same_password'),
+        );
+
+        await expectLater(
+          repository.updatePassword('la-de-siempre'),
+          throwsA(AuthFailure.samePassword),
+        );
+        verifyNever(() => auth.signOut(scope: SignOutScope.others));
+      },
+    );
   });
 
   test('signOut signs out of Supabase', () async {

@@ -50,6 +50,8 @@ only the last position is stored and it is deleted automatically when the event 
     without their text
   - [ADR-0010](docs/adr/0010-repeat-an-event.md): Repeat an event and invite whoever was in
     it
+  - [ADR-0011](docs/adr/0011-delete-an-account.md): Delete an account, and hand over its
+    events to the member who has been there longest
 - [Install on an iPhone](docs/ios-install.md): build and sign the iOS app with a free
   Apple Account
 
@@ -126,7 +128,7 @@ supabase start          # Postgres, Auth, Storage and the rest, with the migrati
 ```
 
 The local stack includes Supabase Studio at http://127.0.0.1:54323 and Mailpit at
-http://127.0.0.1:54324, which catches the confirmation and magic link emails.
+http://127.0.0.1:54324, which catches the confirmation, magic link and password reset emails.
 
 Polls close automatically: a pg_cron job runs every minute, also in the local stack, so
 a poll that expires while you test is closed within a minute. Another job deletes shared

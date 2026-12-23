@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/core/presentation/link_launcher.dart';
 import 'package:rumbo/features/events/domain/event.dart';
 import 'package:rumbo/features/events/domain/event_change.dart';
 import 'package:rumbo/features/events/domain/event_failure.dart';
@@ -141,6 +143,98 @@ void main() {
       tiles.headers['User-Agent'],
       'flutter_map (io.github.maarino02.rumbo)',
     );
+  });
+
+  group('links', () {
+    final opened = <Uri>[];
+    const plaza = Place(
+      name: 'Plaza Mayor',
+      latitude: 40.4155,
+      longitude: -3.7074,
+    );
+
+    setUp(opened.clear);
+
+    Future<void> openWith(WidgetTester tester, Event event) {
+      events = FakeEventsRepository([event]);
+      events.members['event-1'] = [testMember()];
+      return pumpAppAt(
+        tester,
+        auth,
+        events: events,
+        location: '/events/event-1',
+        overrides: [
+          linkLauncherProvider.overrideWithValue((url) async {
+            opened.add(url);
+            return true;
+          }),
+        ],
+      );
+    }
+
+    testWidgets('"Cómo llegar" opens the route in Google Maps', (tester) async {
+      await openWith(tester, testEvent(place: plaza));
+      await tester.tap(find.text('Cómo llegar'));
+
+      expect(opened.single.host, 'www.google.com');
+      expect(opened.single.queryParameters['destination'], '40.4155,-3.7074');
+    });
+
+    testWidgets('on an iPhone, in Apple Maps', (tester) async {
+      // A debug variable: it must be put back before the test ends.
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      try {
+        await openWith(tester, testEvent(place: plaza));
+        await tester.tap(find.text('Cómo llegar'));
+        expect(opened.single.host, 'maps.apple.com');
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
+    testWidgets('a point without a name still has a route', (tester) async {
+      await openWith(
+        tester,
+        testEvent(place: const Place(latitude: 40.4155, longitude: -3.7074)),
+      );
+      expect(find.text('Ubicación en el mapa'), findsOneWidget);
+      expect(find.text('Cómo llegar'), findsOneWidget);
+    });
+
+    testWidgets('a place with only a name has no route', (tester) async {
+      await openWith(tester, testEvent(place: const Place(name: 'Casa')));
+      expect(find.text('Casa'), findsOneWidget);
+      expect(find.text('Cómo llegar'), findsNothing);
+    });
+
+    testWidgets('"Al calendario" opens Google Calendar with the event', (
+      tester,
+    ) async {
+      await openWith(tester, testEvent());
+      await tester.tap(find.text('Al calendario'));
+
+      expect(opened.single.host, 'calendar.google.com');
+      expect(opened.single.queryParameters['text'], 'Cena');
+      expect(
+        opened.single.queryParameters['details'],
+        '$testWebUrl/events/event-1',
+      );
+    });
+
+    testWidgets('without a date there is nothing to add', (tester) async {
+      await openWith(tester, testEvent(undated: true));
+      expect(find.text('Al calendario'), findsNothing);
+    });
+
+    testWidgets('a cancelled event has neither', (tester) async {
+      await openWith(
+        tester,
+        testEvent(place: plaza, cancelledAt: DateTime.utc(2027, 1, 1)),
+      );
+      expect(find.text('Plaza Mayor'), findsOneWidget);
+      expect(find.text('Al calendario'), findsNothing);
+      expect(find.text('Cómo llegar'), findsNothing);
+    });
   });
 
   testWidgets('changing the answer updates the members', (tester) async {

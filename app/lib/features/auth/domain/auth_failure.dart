@@ -17,6 +17,9 @@ enum AuthFailure implements Exception {
   /// The password does not meet the minimum requirements.
   weakPassword,
 
+  /// A new password that is the same as the current one.
+  samePassword,
+
   /// The email address is not valid.
   invalidEmail,
 

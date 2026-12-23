@@ -48,6 +48,13 @@ abstract final class AppRoutes {
   static const register = '/register';
   static const magicLink = '/magic-link';
 
+  /// Asks for the link to choose a new password.
+  static const forgotPassword = '/forgot-password';
+
+  /// Choose a new password, signed in: from the profile, or from the link
+  /// of [forgotPassword].
+  static const newPassword = '/account/password';
+
   /// Where links in Supabase emails bring the user back to, with a `code` to
   /// exchange for a session. Must match `AUTH_REDIRECT_URL_WEB` and
   /// `AppConfig.authRedirectUrlMobile`.
@@ -55,7 +62,13 @@ abstract final class AppRoutes {
 
   /// Routes that can be opened without a session. Once signed in, the
   /// router leaves them for `from` or home.
-  static const public = {login, register, magicLink, authCallback};
+  static const public = {
+    login,
+    register,
+    magicLink,
+    forgotPassword,
+    authCallback,
+  };
 
   /// Routes for everyone, with or without a session: the router never
   /// redirects them. An invitation opened in a browser without a session

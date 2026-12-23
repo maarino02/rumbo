@@ -301,6 +301,10 @@
         "magic_link": {
           "subject": "Tu enlace para entrar en Rumbo",
           "content_path": "./supabase/templates/magic_link.html"
+        },
+        "recovery": {
+          "subject": "Restablece tu contraseña de Rumbo",
+          "content_path": "./supabase/templates/recovery.html"
         }
       },
 
@@ -511,6 +515,12 @@
     }
   },
   "functions": {
+    "delete-account": {
+      "enabled": true,
+      "verify_jwt": false,
+      "import_map": "./functions/delete-account/deno.json",
+      "entrypoint": "./functions/delete-account/index.ts"
+    },
     "send-notifications": {
       "enabled": true,
       // Called by a scheduled job of the database, not by users: the function checks its own

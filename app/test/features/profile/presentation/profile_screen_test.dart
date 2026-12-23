@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/features/auth/domain/auth_failure.dart';
+import 'package:rumbo/features/auth/presentation/auth_failure_message.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
 import 'package:rumbo/features/locations/domain/travel_mode.dart';
 import 'package:rumbo/features/locations/presentation/sharing_notifier.dart';
@@ -256,6 +258,152 @@ void main() {
       expect(find.text('Quitar foto'), findsNothing);
       // Back to the initial of the name.
       expect(find.text('A'), findsOneWidget);
+    });
+  });
+
+  group('delete account', () {
+    final word = find.widgetWithText(
+      TextField,
+      'Escribe BORRAR para confirmar',
+    );
+    final confirm = find.widgetWithText(FilledButton, 'Borrar cuenta');
+
+    bool confirmEnabled(WidgetTester tester) =>
+        tester.widget<FilledButton>(confirm).onPressed != null;
+
+    Future<void> openDialog(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Borrar cuenta'));
+      await tester.tap(find.text('Borrar cuenta'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('explains what happens and asks to type the word', (
+      tester,
+    ) async {
+      await openProfile(tester);
+      await openDialog(tester);
+
+      expect(find.text('¿Borrar tu cuenta?'), findsOneWidget);
+      expect(find.textContaining('No se puede deshacer'), findsOneWidget);
+      expect(
+        find.textContaining('pasarán a quien lleve más tiempo'),
+        findsOneWidget,
+      );
+      expect(confirmEnabled(tester), isFalse);
+
+      await tester.enterText(word, 'BORRA');
+      await tester.pump();
+      expect(confirmEnabled(tester), isFalse);
+
+      // In any case, and with spaces around.
+      await tester.enterText(word, ' borrar ');
+      await tester.pump();
+      expect(confirmEnabled(tester), isTrue);
+    });
+
+    testWidgets('cancelling deletes nothing', (tester) async {
+      await openProfile(tester);
+      await openDialog(tester);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+
+      expect(auth.lastMethod, isNull);
+      expect(auth.currentUser, isNotNull);
+      expect(find.byType(ProfileScreen), findsOneWidget);
+    });
+
+    testWidgets('deletes the account, signs out and says so', (tester) async {
+      await openProfile(tester);
+      await openDialog(tester);
+
+      await tester.enterText(word, 'BORRAR');
+      await tester.pump();
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      expect(auth.accountDeleted, isTrue);
+      expect(auth.currentUser, isNull);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.text('Tu cuenta se ha borrado'), findsOneWidget);
+    });
+
+    testWidgets('while deleting, the dialog cannot be closed', (tester) async {
+      auth.pending = Completer();
+      await openProfile(tester);
+      await openDialog(tester);
+      await tester.enterText(word, 'BORRAR');
+      await tester.pump();
+
+      await tester.tap(confirm);
+      await tester.pump();
+      // The button shows the progress instead of its text, and is disabled.
+      final busy = find.ancestor(
+        of: find.byType(CircularProgressIndicator),
+        matching: find.byType(FilledButton),
+      );
+      expect(tester.widget<FilledButton>(busy).onPressed, isNull);
+
+      // A tap outside the dialog.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pump();
+      expect(find.text('¿Borrar tu cuenta?'), findsOneWidget);
+
+      auth.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('when it fails, says why and keeps the account', (
+      tester,
+    ) async {
+      auth.failure = AuthFailure.network;
+      await openProfile(tester);
+      await openDialog(tester);
+      await tester.enterText(word, 'BORRAR');
+      await tester.pump();
+
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(authFailureMessage(AuthFailure.network)),
+        findsOneWidget,
+      );
+      expect(auth.currentUser, isNotNull);
+      expect(confirmEnabled(tester), isTrue, reason: 'it can try again');
+
+      auth.failure = null;
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(auth.accountDeleted, isTrue);
+      expect(find.byType(LoginScreen), findsOneWidget);
+    });
+
+    testWidgets('stops sharing the position only once the account is deleted', (
+      tester,
+    ) async {
+      final locations = FakeLocationsRepository();
+      auth.pending = Completer();
+      await openProfile(tester, locations: locations);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ProfileScreen)),
+      );
+      await container
+          .read(sharingProvider.notifier)
+          .start('event-1', TravelMode.walking);
+      await openDialog(tester);
+      await tester.enterText(word, 'BORRAR');
+      await tester.pump();
+
+      await tester.tap(confirm);
+      await tester.pump();
+      expect(locations.sent, isNot(contains('stop event-1')));
+
+      auth.pending!.complete();
+      await tester.pumpAndSettle();
+      expect(locations.sent, contains('stop event-1'));
+      expect(auth.currentUser, isNull);
     });
   });
 

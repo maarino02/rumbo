@@ -198,7 +198,10 @@ erDiagram
 
 All foreign keys to `events` use `ON DELETE CASCADE`: deleting an event removes its
 members, polls, votes, positions, messages and notifications. Foreign keys to `profiles` cascade from
-`auth.users`, so deleting an account removes its data.
+`auth.users`, so deleting an account removes its data. Before that, a trigger hands over
+each event the account organized to the member who has been there longest, who becomes its
+organizer; only the events with no other member are deleted
+([ADR-0011](adr/0011-delete-an-account.md)).
 
 ## Initial indexes
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rumbo/app/routes.dart';
 import 'package:rumbo/core/config/app_config.dart';
 import 'package:rumbo/core/data/supabase_client_provider.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
@@ -9,21 +10,31 @@ import 'package:rumbo/features/auth/domain/sign_up_result.dart';
 // Supabase has its own AuthUser class; this file uses the app's.
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthUser;
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(
-    ref.watch(supabaseClientProvider).auth,
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  return AuthRepository(
+    client.auth,
+    functions: client.functions,
     redirectUrl: AppConfig.authRedirectUrl,
-  ),
-);
+  );
+});
 
 /// Email and password authentication with Supabase Auth.
 ///
 /// The only class of the feature that knows about Supabase: it returns
 /// [AuthUser] and throws [AuthFailure], never the SDK types.
 class AuthRepository {
-  AuthRepository(this._auth, {required this._redirectUrl});
+  AuthRepository(
+    this._auth, {
+    required this._functions,
+    required this._redirectUrl,
+  });
 
   final GoTrueClient _auth;
+
+  /// For the Edge Function that deletes the account: it needs the secret
+  /// key, which is never in the app.
+  final FunctionsClient _functions;
 
   /// Where the links in Supabase emails bring the user back to: the
   /// `/auth-callback` route of the web app or of the mobile app.
@@ -129,10 +140,61 @@ class AuthRepository {
         }
       });
 
+  /// Emails a link to choose a new password. The link signs in, like the
+  /// magic link, and the router then opens [AppRoutes.newPassword].
+  ///
+  /// Supabase answers the same whether the email has an account or not, so
+  /// nobody can find out which emails are registered.
+  Future<void> sendPasswordReset({required String email}) => _guard(
+    () => _auth.resetPasswordForEmail(
+      email.trim(),
+      redirectTo: _redirectTo(AppRoutes.newPassword),
+    ),
+  );
+
+  /// Changes the password of the signed-in user, and then signs out the
+  /// other devices: whoever knew the old password loses the account.
+  ///
+  /// Signing them out revokes their refresh tokens at once; an access token
+  /// they already have still works until it expires, within an hour. If that
+  /// second request fails, the password is changed anyway, so it is not
+  /// reported: the other sessions then end with that hour or the next sign-out.
+  Future<void> updatePassword(String password) => _guard(() async {
+    await _auth.updateUser(UserAttributes(password: password));
+    try {
+      await _auth.signOut(scope: SignOutScope.others);
+    } on AuthException {
+      // The password, which matters most, is already changed.
+    }
+  });
+
   Future<void> signIn({required String email, required String password}) =>
       _guard(
         () => _auth.signInWithPassword(email: email.trim(), password: password),
       );
+
+  /// Deletes the account of the signed-in user with everything that belongs
+  /// to them (ADR-0011). The events they organize go to the member who has
+  /// been there longest. The user stays signed in on this device: call
+  /// [signOut] afterwards.
+  ///
+  /// It goes through the `delete-account` Edge Function, which takes the user
+  /// from the token, never from the request.
+  Future<void> deleteAccount() async {
+    try {
+      await _functions.invoke('delete-account');
+    } on FunctionsFetchException catch (_, stackTrace) {
+      // Before FunctionException, which it extends: the request never reached
+      // the function.
+      Error.throwWithStackTrace(AuthFailure.network, stackTrace);
+    } on FunctionException catch (_, stackTrace) {
+      // The function answered with an error (401 or 500): nothing changed.
+      Error.throwWithStackTrace(AuthFailure.unknown, stackTrace);
+    } on Exception catch (_, stackTrace) {
+      // Anything else comes from the HTTP request itself.
+      Error.throwWithStackTrace(AuthFailure.network, stackTrace);
+    }
+  }
 
   /// Signs out on this device only; other devices keep their sessions.
   ///
@@ -178,6 +240,7 @@ class AuthRepository {
       'email_not_confirmed' => AuthFailure.emailNotConfirmed,
       'user_already_exists' || 'email_exists' => AuthFailure.userAlreadyExists,
       'weak_password' => AuthFailure.weakPassword,
+      'same_password' => AuthFailure.samePassword,
       'email_address_invalid' ||
       'validation_failed' => AuthFailure.invalidEmail,
       'over_email_send_rate_limit' ||
