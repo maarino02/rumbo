@@ -7,6 +7,8 @@ export interface Push {
   eventId: string;
   // The kind of notification, so that the app knows which screen to open.
   kind: string;
+  // The new event of a repetition, whose invitation the app asks for.
+  repeatId: string | null;
   title: string;
   body: string;
   // Page to open on the web. FCM only takes https, so there is none when testing locally.
@@ -66,7 +68,12 @@ export function buildMessage(installationId: string, push: Push) {
     fid: installationId,
     notification: { title: push.title, body: push.body },
     // What the app needs to open the event, or its chat.
-    data: { event_id: push.eventId, kind: push.kind },
+    // FCM only takes strings in data: a missing value is left out.
+    data: {
+      event_id: push.eventId,
+      kind: push.kind,
+      ...(push.repeatId === null ? {} : { repeat_id: push.repeatId }),
+    },
     android: {
       priority: "HIGH",
       ttl: `${timeToLive}s`,
