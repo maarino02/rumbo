@@ -58,16 +58,27 @@ only the last position is stored and it is deleted automatically when the event 
 ## Planned features
 
 - Accounts with email and password or a magic link, and a profile with name and photo
+- Password reset by email and password change from the profile, which signs out the other
+  devices
+- Account deletion with everything that belongs to it: the events it organized go to the
+  member who has been there longest
 - Events with title, description, date (with or without an end time), a place on the map
   and an organizer
 - Invitations by link and attendance answers: going, not going, maybe
+- Cancelling an event instead of deleting it: it stays visible with its chat, and its
+  positions are deleted. Members are told when an event changes its date or place, is
+  cancelled or is about to start
+- Repeating an event on the same weekday and time, telling the members of the old one, who
+  join the new one if they want
+- Directions to the place in the maps app, and adding the event to Google Calendar
 - Date and place polls proposed by the organizer and closed automatically
 - "On my way" mode: live position, distance and estimated time of arrival on the map
 - Location privacy enforced with PostgreSQL Row-Level Security: members only, a time
   window computed with the server clock, last position only, automatic deletion
 - Notifications when a poll opens or closes and when someone joins an event, on every
   device: push on Android and the web, inside the app where there is no push
-- A simple chat per event, in real time, for its members only
+- A simple chat per event, in real time, for its members only, with unread messages and
+  one notification per event until it is opened, which can be muted
 - Your own trip outside the app while you share it, with the arrival time and the distance
   left: a Live Activity on iOS and a persistent notification on Android
 - A Python simulator that moves fake users on the map to test real-time updates
@@ -100,7 +111,9 @@ Android APK is available in the releases and the iOS build is verified in CI.
 - [x] **Phase 7 - Live Activity:** background sharing, iOS Live Activity and persistent Android
   notification
 - [x] **Phase 8 - Chat:** real-time messages per event
-- [ ] **Phase 9 - Release:** landing page, screenshots, demo video and APK
+- [x] **Phase 9 - Improvements:** cancelled events and alerts, unread and muted chats,
+  repeated events, directions and calendar, password reset and account deletion
+- [ ] **Phase 10 - Release:** landing page, screenshots, demo video and APK
 
 ## Getting started
 
@@ -159,7 +172,12 @@ deployed by hand, before merging an app version that uses them:
 supabase db push --remote
 supabase secrets set --env-file supabase/functions/.env
 supabase functions deploy update-location
+supabase functions deploy send-notifications
+supabase functions deploy delete-account
 ```
+
+`delete-account` needs no secret of its own: Supabase gives every function the project
+URL and keys.
 
 ### Run the notifications service
 
@@ -290,6 +308,12 @@ Google's public mirror. A Gradle init script in `.github/gradle/` sets this up o
 
 The app uses free public services and follows their usage policies:
 
+- **Auth emails** (confirmation, magic link and password reset) from the hosted project
+  go through a Gmail account used only by the app, as custom SMTP: Supabase's own sender
+  only reaches the members of the project, and only with custom SMTP can the templates be
+  edited. Gmail allows about 500 emails a day. Its app password is only in the Supabase
+  dashboard, and the templates of `supabase/templates/` are pasted there by hand, with
+  the subjects of `supabase/config.jsonc`. Locally, every email goes to Mailpit.
 - **Map tiles** from [OpenStreetMap](https://www.openstreetmap.org/), with the
   attribution shown on every map and the app's own `User-Agent`. Tiles are cached on the
   device. Map data © OpenStreetMap contributors, available under the
