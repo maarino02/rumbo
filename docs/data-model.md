@@ -396,6 +396,7 @@ voted in which event.
 | `private.delete_old_notifications()` | Function run by the job | Deletes the notifications older than 30 days and the devices that have not registered for 90. |
 | `limit_message_rate()` | Trigger on `messages` insert | Raises `PT429` (HTTP 429) when the author has written 20 messages in the last minute, in all their events. `security definer`, so it also counts those in events they have left. It takes no lock: simultaneous requests may add a few more. |
 | `register_device(fid, platform)` | `security definer` function | Registers the caller's device for push notifications, or refreshes its date. A device registered by another account changes hands. |
+| `ping()` | `security invoker` function | Returns the time of the server. The only function open to signed-out callers: a scheduled workflow calls it so that Supabase does not pause the project. |
 
 `event_preview`, `join_event`, `regenerate_invite_code`, `cancel_event`, `close_poll_now`,
 `mark_arrived` and `register_device` stay in `public` on purpose: they are the API for

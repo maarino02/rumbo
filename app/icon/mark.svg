@@ -1,0 +1,6 @@
+<!-- A pin with an arrow cut out of it, on nothing: the foreground and the monochrome layer
+     of the Android adaptive icon. Android crops the 108 units to a shape of its own and only
+     promises to show a circle of 66 in the middle, so the mark stays inside it. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 108 108">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M54 82C43 67 34 58 34 46a20 20 0 0 1 40 0c0 12-9 21-20 36ZM54 32 45 56 54 51.5 63 56Z"/>
+</svg>
