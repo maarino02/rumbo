@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rumbo/app/routes.dart';
+import 'package:rumbo/core/config/web_url_provider.dart';
+import 'package:rumbo/core/presentation/link_launcher.dart';
 import 'package:rumbo/core/presentation/widgets/submit_button.dart';
 import 'package:rumbo/features/auth/data/auth_repository.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
@@ -127,6 +129,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 child: const Text('¿No tienes cuenta? Crea una'),
               ),
+              if (ref.watch(aboutUrlProvider) case final url?)
+                TextButton(
+                  onPressed: () => ref.read(linkLauncherProvider)(url),
+                  child: const Text('¿Qué es Rumbo?'),
+                ),
             ],
           ),
         ),

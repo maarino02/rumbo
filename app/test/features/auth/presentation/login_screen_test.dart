@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rumbo/core/config/web_url_provider.dart';
+import 'package:rumbo/core/presentation/link_launcher.dart';
 import 'package:rumbo/features/auth/domain/auth_failure.dart';
 import 'package:rumbo/features/auth/presentation/auth_failure_message.dart';
 import 'package:rumbo/features/auth/presentation/login_screen.dart';
@@ -104,5 +106,35 @@ void main() {
     await tester.tap(find.byTooltip('Mostrar contraseña'));
     await tester.pump();
     expect(obscured(), isFalse);
+  });
+
+  testWidgets('on the web, leads to the page about Rumbo', (tester) async {
+    final about = Uri.parse('https://rumbo.test/about/');
+    final opened = <Uri>[];
+    await pumpAppAt(
+      tester,
+      auth,
+      location: '/login',
+      overrides: [
+        aboutUrlProvider.overrideWithValue(about),
+        linkLauncherProvider.overrideWithValue((url) async {
+          opened.add(url);
+          return true;
+        }),
+      ],
+    );
+
+    final link = find.text('¿Qué es Rumbo?');
+    await tester.ensureVisible(link);
+    await tester.pump();
+    await tester.tap(link);
+
+    expect(opened, [about]);
+  });
+
+  testWidgets('outside the web, does not offer that page', (tester) async {
+    await pumpAppAt(tester, auth, location: '/login');
+
+    expect(find.text('¿Qué es Rumbo?'), findsNothing);
   });
 }

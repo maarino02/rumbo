@@ -1,0 +1,14 @@
+<!-- Preview of shared links (og:image), for the app and the landing page. Exported to
+     web/og.png at 1200 x 630. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <path fill="#C94700" d="M0 0h1200v630H0z"/>
+  <circle cx="960" cy="300" r="340" fill="#DB5506"/>
+  <circle cx="960" cy="300" r="225" fill="#EC6A1B"/>
+  <ellipse cx="960" cy="506" rx="72" ry="15" fill="#A53A00"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" transform="translate(663 50) scale(5.5)" d="M54 82C43 67 34 58 34 46a20 20 0 0 1 40 0c0 12-9 21-20 36ZM54 32 45 56 54 51.5 63 56Z"/>
+  <g fill="#FFFFFF" font-family="Segoe UI, Roboto, sans-serif">
+    <text x="80" y="270" font-size="128" font-weight="800">Rumbo</text>
+    <text x="84" y="350" font-size="42">Queda con tus amigos</text>
+    <text x="84" y="404" font-size="42">y mira quién está de camino</text>
+  </g>
+</svg>
