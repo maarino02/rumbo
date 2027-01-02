@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qué es Rumbo</title>
+  <meta name="description" content="Organiza quedadas con tus amigos y mira quién está de camino, con privacidad por diseño. Para Android, iPhone y la web.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Rumbo">
+  <meta property="og:title" content="Rumbo: queda con tus amigos y mira quién está de camino">
+  <meta property="og:description" content="Tu ubicación solo la ve tu grupo, solo durante la quedada, y después se borra.">
+  <meta property="og:url" content="https://maarino02.github.io/rumbo/about/">
+  <!-- Must be absolute: whoever makes the preview does not resolve relative addresses. -->
+  <meta property="og:image" content="https://maarino02.github.io/rumbo/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Rumbo: queda con tus amigos y mira quién está de camino">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#C94700">
+  <!-- This page is published in /rumbo/about/, one level below the app. -->
+  <link rel="icon" type="image/png" href="../icons/Icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <header class="hero band">
+    <div class="columns">
+      <div>
+        <p class="brand">
+          <svg viewBox="33 25 42 58" aria-hidden="true"><path fill="#fff" fill-rule="evenodd" d="M54 82C43 67 34 58 34 46a20 20 0 0 1 40 0c0 12-9 21-20 36ZM54 32 45 56 54 51.5 63 56Z"/></svg>
+          Rumbo
+        </p>
+        <h1>Queda con tus amigos y mira quién está de camino</h1>
+        <p class="lead">Elegid fecha y sitio, invita con un enlace y, el día de la quedada, sigue en el mapa a quien quiera compartir su camino.</p>
+        <p class="actions">
+          <a class="button" href="../">Abrir en la web</a>
+          <a class="button outline" href="https://github.com/maarino02/rumbo/releases/latest/download/rumbo.apk">Descargar para Android</a>
+        </p>
+        <p class="small">Gratis y de código abierto. <a href="#instalar">¿Tienes un iPhone?</a></p>
+      </div>
+      <!-- Three friends on their way to the same place. Decorative: the text says it all. -->
+      <svg class="picture" viewBox="0 0 560 480" aria-hidden="true">
+        <circle cx="330" cy="215" r="250" fill="#DB5506"/>
+        <circle cx="330" cy="215" r="165" fill="#EC6A1B"/>
+        <ellipse cx="330" cy="352" rx="58" ry="13" fill="#A53A00"/>
+        <g fill="none" stroke="#FFD9C2" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 17">
+          <path d="M62 130C150 90 190 210 322 346"/>
+          <path d="M84 424C160 330 240 420 322 352"/>
+          <path d="M510 408C470 330 420 400 338 352"/>
+        </g>
+        <path fill="#fff" fill-rule="evenodd" transform="translate(114 20) scale(4)" d="M54 82C43 67 34 58 34 46a20 20 0 0 1 40 0c0 12-9 21-20 36ZM54 32 45 56 54 51.5 63 56Z"/>
+        <g font-size="21" font-weight="700" text-anchor="middle">
+          <g fill="#FFF3EC"><circle cx="62" cy="130" r="30"/><circle cx="84" cy="424" r="30"/><circle cx="510" cy="408" r="30"/></g>
+          <g fill="#7A2B00"><text x="62" y="137">A</text><text x="84" y="431">B</text><text x="510" y="415">C</text></g>
+          <g fill="#fff" font-size="18"><text x="62" y="84">4 min</text><text x="84" y="378">9 min</text><text x="510" y="362">12 min</text></g>
+        </g>
+      </svg>
+    </div>
+  </header>
+
+  <main>
+    <section class="band">
+      <h2>De «¿cuándo quedamos?» a «ya he llegado»</h2>
+      <ol class="steps">
+        <li>
+          <h3>Crea la quedada</h3>
+          <p>Con título, fecha y un sitio en el mapa. Si aún no están claros, déjalos por decidir.</p>
+        </li>
+        <li>
+          <h3>Comparte el enlace</h3>
+          <p>No hay lista de amigos que mantener: quien abre el enlace y se une ya está dentro, y dice si va.</p>
+        </li>
+        <li>
+          <h3>Votad lo que falte</h3>
+          <p>Cada uno marca las fechas o los sitios que le van bien. La votación se cierra sola y la quedada se actualiza.</p>
+        </li>
+        <li>
+          <h3>Ponte en camino</h3>
+          <p>Comparte tu ubicación si quieres: los demás ven dónde estás, a qué distancia y a qué hora llegas.</p>
+        </li>
+      </ol>
+      <p>Cada quedada tiene además su chat. Y si cambia la fecha, se cancela o está a punto de empezar, te enteras.</p>
+    </section>
+
+    <section class="band tinted" id="privacidad">
+      <h2>Tu ubicación tiene hora de cierre</h2>
+      <p class="lead">Solo se puede compartir desde una hora antes de la quedada hasta una hora después. No es una promesa de la app: lo impone la base de datos, con su propio reloj.</p>
+
+      <div class="demo">
+        <div class="columns">
+          <svg id="scene" viewBox="0 0 560 250" role="img" aria-labelledby="status">
+            <path id="route" d="M50 196C150 60 260 250 350 130S450 90 492 150" fill="none" class="route"/>
+            <ellipse cx="492" cy="152" rx="20" ry="5" class="shade"/>
+            <path class="pin" fill-rule="evenodd" transform="translate(411 28) scale(1.5)" d="M54 82C43 67 34 58 34 46a20 20 0 0 1 40 0c0 12-9 21-20 36ZM54 32 45 56 54 51.5 63 56Z"/>
+            <g id="ana" transform="translate(262 158)">
+              <circle r="21" class="person"/>
+              <text y="7" text-anchor="middle" class="initial">A</text>
+            </g>
+          </svg>
+          <div>
+            <p class="small">Ejemplo: cena de 20:00 a 22:00. Ana ha activado «En camino».</p>
+            <p class="clock" id="clock">19:45</p>
+            <p id="status" aria-live="polite">Ana está de camino. Le quedan 20 minutos.</p>
+          </div>
+        </div>
+        <!-- Without JavaScript the example stays still, so there is nothing to control. -->
+        <div id="controls" hidden>
+          <label for="time">Mueve la hora</label>
+          <div class="track">
+            <input type="range" id="time" min="0" max="360" step="5" value="105">
+          </div>
+          <div class="hours" aria-hidden="true"><span>18:00</span><span>Se puede compartir</span><span>24:00</span></div>
+          <fieldset>
+            <legend>¿Quién mira?</legend>
+            <label><input type="radio" name="viewer" value="member" checked> Alguien del grupo</label>
+            <label><input type="radio" name="viewer" value="outsider"> Alguien de fuera</label>
+          </fieldset>
+        </div>
+      </div>
+
+      <ul class="facts">
+        <li><strong>Solo tu grupo.</strong> Nadie más puede leer tu posición, aunque llame directamente al servidor.</li>
+        <li><strong>Solo la última.</strong> Cada posición sustituye a la anterior: no queda un recorrido guardado.</li>
+        <li><strong>Solo si quieres.</strong> Empiezas tú y paras cuando quieras, y al parar se borra. Si no vas, no puedes compartir.</li>
+        <li><strong>Sin tu nombre fuera.</strong> El servicio que calcula la ruta recibe coordenadas, pero no de quién son.</li>
+      </ul>
+    </section>
+
+    <section class="band">
+      <h2>Cómo está hecha</h2>
+      <p class="lead">Una sola base de código en Flutter para Android, iOS y la web, y las reglas importantes en PostgreSQL. Cada decisión está escrita, con sus alternativas.</p>
+      <dl class="decisions">
+        <div>
+          <dt>Seguridad en la base de datos</dt>
+          <dd>Las políticas de PostgreSQL deciden quién lee y escribe cada fila, y tienen sus propios tests. <a href="https://github.com/maarino02/rumbo/blob/main/docs/adr/0001-supabase-backend-with-rls.md">Por qué Supabase</a></dd>
+        </div>
+        <div>
+          <dt>Privacidad por diseño</dt>
+          <dd>La ventana de tiempo, la última posición y el borrado automático no dependen de la app. <a href="https://github.com/maarino02/rumbo/blob/main/docs/adr/0002-location-privacy-by-design.md">Cómo se protege la ubicación</a></dd>
+        </div>
+        <div>
+          <dt>Tiempo real</dt>
+          <dd>Posiciones, votos y mensajes llegan sin recargar. <a href="https://github.com/maarino02/rumbo/blob/main/docs/adr/0003-realtime-with-postgres-changes.md">Cómo llegan los cambios</a></dd>
+        </div>
+        <div>
+          <dt>Fuera de la app</dt>
+          <dd>Tu llegada se ve en una notificación de Android o en una Live Activity de iOS, escrita en Swift. <a href="https://github.com/maarino02/rumbo/blob/main/docs/adr/0007-trip-outside-the-app.md">Cómo funciona en segundo plano</a></dd>
+        </div>
+      </dl>
+      <p><a class="button dark" href="https://github.com/maarino02/rumbo">Ver el código en GitHub</a></p>
+      <p class="small">La documentación técnica está en inglés.</p>
+    </section>
+
+    <section class="band tinted" id="instalar">
+      <h2>Pruébala</h2>
+      <div class="ways">
+        <div>
+          <h3>En la web</h3>
+          <p>Sin instalar nada, en el ordenador o en el móvil. Para compartir tu camino, deja la página abierta.</p>
+          <p><a class="button dark" href="../">Abrir en la web</a></p>
+        </div>
+        <div>
+          <h3>En Android</h3>
+          <p>Con Android 7 o posterior. Como no está en Google Play, el móvil te pedirá permiso para instalarla.</p>
+          <p><a class="button dark" href="https://github.com/maarino02/rumbo/releases/latest/download/rumbo.apk">Descargar el APK</a></p>
+        </div>
+        <div>
+          <h3>En un iPhone</h3>
+          <p>Hace falta un Mac con Xcode, y hay que reinstalarla cada 7 días. La Live Activity todavía no se ha probado en un iPhone.</p>
+          <p><a class="button dark" href="https://github.com/maarino02/rumbo/blob/main/docs/ios-install.md">Ver la guía</a></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="band">
+    <p>Hecho por <a href="https://github.com/maarino02">Marino</a>. Código con <a href="https://github.com/maarino02/rumbo/blob/main/LICENSE">licencia MIT</a>.</p>
+  </footer>
+</body>
+</html>

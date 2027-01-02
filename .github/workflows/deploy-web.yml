@@ -50,6 +50,8 @@ jobs:
       # Invitation links point to /invite/: a real page there answers 200 instead of
       # 404, which link previews and some apps treat as a broken link.
       - run: mkdir -p build/web/invite && cp build/web/index.html build/web/invite/index.html
+      # The landing page, plain HTML, CSS and JavaScript: nothing to build.
+      - run: cp -r ../landing build/web/about
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: app/build/web
