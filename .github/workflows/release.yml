@@ -1,0 +1,112 @@
+name: Release
+
+# Pushing a version tag (v1.0.0, or v1.0.0-rc.1 for a trial) builds the signed APK and
+# leaves it in a draft release, to be tried and published by hand.
+on:
+  push:
+    tags: ["v*"]
+
+# Default for every job; each job asks only for what it needs on top of this.
+permissions:
+  contents: read
+
+# Actions are pinned to a full commit SHA (tags can be moved); the comment shows the version.
+jobs:
+  build:
+    name: Build signed APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Holds the release key. Only v* tags can use it, so no branch or pull request can.
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, to look for the commit in main.
+          fetch-depth: 0
+      # What is in main has passed the required checks.
+      - name: Check that the commit is in main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not in main"
+            exit 1
+          fi
+      # v1.0.0 and v1.0.0-rc.1 both need "version: 1.0.0+N".
+      - name: Check that the tag matches the version of the app
+        run: |
+          version=$(sed -n 's/^version: \([^+]*\)+.*/\1/p' app/pubspec.yaml)
+          tag=${GITHUB_REF_NAME#v}
+          if [ -z "$version" ] || [ "${tag%%-*}" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but app/pubspec.yaml says '$version'"
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      # No caches here, unlike in CI: what gets signed is built from scratch.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version-file: app/pubspec.yaml
+      # Same mirror as in CI, see ci.yml.
+      - name: Use a Maven Central mirror for Gradle
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/maven-central-mirror.gradle ~/.gradle/init.d/
+      - run: flutter pub get --enforce-lockfile
+        working-directory: app
+      # One APK for every phone. Without x86_64, which only emulators use, it is smaller.
+      - name: Build the APK
+        working-directory: app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RUMBO_KEYSTORE_BASE64 }}
+          RUMBO_KEYSTORE: ${{ runner.temp }}/release.jks
+          RUMBO_KEYSTORE_PASSWORD: ${{ secrets.RUMBO_KEYSTORE_PASSWORD }}
+        run: |
+          trap 'rm -f "$RUMBO_KEYSTORE"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUMBO_KEYSTORE"
+          flutter build apk --release \
+            --target-platform android-arm,android-arm64 \
+            --dart-define-from-file=config/production.json
+          mv build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/rumbo.apk"
+      # An APK signed with any other key could not update the installed apps. The
+      # fingerprint is public: it is inside every APK.
+      - name: Check the signature
+        env:
+          FINGERPRINT: 0803d92c55b1fe57ba0ccf41aad6c34901c100407b10717c55bab13b5255abe3
+        run: |
+          build_tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          signer=$("$build_tools/apksigner" verify --print-certs "$RUNNER_TEMP/rumbo.apk" \
+            | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          if [ "$signer" != "$FINGERPRINT" ]; then
+            echo "::error::Signed with another key: $signer"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk
+          path: ${{ runner.temp }}/rumbo.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Draft the release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Only this job can write, and it runs no code from the repository or its packages.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+      # The file name never changes, so releases/latest/download/rumbo.apk always works.
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          options=(--draft --verify-tag --generate-notes --title "Rumbo ${GITHUB_REF_NAME#v}")
+          # v1.0.0-rc.1: a pre-release is never the latest one.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" rumbo.apk "${options[@]}"
