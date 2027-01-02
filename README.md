@@ -304,6 +304,12 @@ Maven Central sometimes answers the shared IP addresses of GitHub-hosted runners
 "429 Too Many Requests", so the Android build downloads its Maven Central artifacts from
 Google's public mirror. A Gradle init script in `.github/gradle/` sets this up only in CI.
 
+### Keeping the backend awake
+
+Supabase pauses a free project after a week without database activity. The **Keep the
+backend awake** workflow asks the database for the time twice a week, and fails if there is
+no answer. If the project was paused anyway, restore it from the Supabase dashboard.
+
 ### Releases
 
 Pushing a version tag such as `v1.0.0` runs the **Release** workflow. It checks that the

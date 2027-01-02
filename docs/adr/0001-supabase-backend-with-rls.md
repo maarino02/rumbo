@@ -107,6 +107,6 @@ Rejected for the same reason as a custom backend: it still needs a server to run
 - Supabase is open source and can be self-hosted, and the schema is standard PostgreSQL
   kept in migrations, so leaving Supabase would mean replacing the services around the
   database, not the data model.
-- The README states that the demo may need a few seconds to wake up, and a scheduled CI
-  job can keep the project active if needed.
+- A scheduled GitHub workflow calls the database twice a week, so the project is not
+  paused. A paused project does not wake up on its own: it is restored from the dashboard.
 - SQL functions stay small, each with a single purpose and its own tests.
