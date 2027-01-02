@@ -1,7 +1,7 @@
 # Rumbo app
 
 Flutter app for Android, iOS and the web. See the [main README](../README.md) for the
-project overview and how to run it.
+project overview and the [development guide](../docs/development.md) for how to run it.
 
 ## Code structure
 
