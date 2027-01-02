@@ -46,6 +46,7 @@ updates:
     directories:
       - /supabase/functions/update-location
       - /supabase/functions/send-notifications
+      - /supabase/functions/delete-account
     schedule:
       interval: monthly
     cooldown:
