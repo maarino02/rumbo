@@ -34,6 +34,18 @@ with the same name and run `dart run flutter_launcher_icons`, which writes the i
 three platforms. Read the comments in `flutter_launcher_icons.yaml` first: it also changes
 files that must be restored.
 
+## Release key
+
+Android only updates an app if the new version is signed with the same key, so the published
+APK has a key of its own. Gradle reads it from two environment variables:
+
+- `RUMBO_KEYSTORE`: the full path of the keystore, a PKCS12 file with the key under the
+  alias `rumbo`.
+- `RUMBO_KEYSTORE_PASSWORD`: its password.
+
+Without them, release builds are signed with the debug key of the machine: enough to try
+them, but not to update an app installed from the releases. With only one, the build fails.
+
 ## Configuration
 
 The app reads its backend address at build time from `config/local.json` or
