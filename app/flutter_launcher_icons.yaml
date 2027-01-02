@@ -1,0 +1,28 @@
+# Writes the icon of every platform from the images in icon/. Run it after changing them:
+#   dart run flutter_launcher_icons
+# The PNG files are exported from the SVG files next to them, at 1024 x 1024.
+#
+# Version 0.14.4 also changes three files it should not: discard what it does to
+# ios/Runner.xcodeproj/project.pbxproj (it breaks a setting that is not about icons),
+# AppIcon.appiconset/Contents.json and web/manifest.json, and delete the 50x50, 57x57 and
+# 72x72 icons it adds for versions of iOS the app does not support.
+flutter_launcher_icons:
+  image_path: icon/icon.png
+  android: true
+  min_sdk_android: 24
+  # Android 8 and later: it crops the icon to the shape of each phone, and Android 13 can
+  # tint the monochrome layer with the colors of the user.
+  adaptive_icon_background: "#E65100"
+  adaptive_icon_foreground: icon/mark.png
+  adaptive_icon_monochrome: icon/mark.png
+  # A little margin, so that the mark is as large as in the icons of other apps.
+  adaptive_icon_foreground_inset: 6
+  ios: true
+  # Apple rejects icons with transparency.
+  remove_alpha_ios: true
+  web:
+    generate: true
+    image_path: icon/icon.png
+    # The same colors manifest.json already had: the tool writes them again.
+    background_color: "#FFF8F6"
+    theme_color: "#E65100"
